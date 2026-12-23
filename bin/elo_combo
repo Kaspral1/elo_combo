@@ -1,0 +1,6 @@
+#!/bin/sh
+# elo_combo launcher. Usage: elo_combo [run|toggle|show|voice|quiet|history|files|notes|settings|pause|stop|quit]
+HERE="$(dirname "$(readlink -f "$0")")"
+export PYTHONPATH="$HERE/..${PYTHONPATH:+:$PYTHONPATH}"
+# -P: never import from the folder the command is run in
+exec python3 -P -m elo_combo "$@"

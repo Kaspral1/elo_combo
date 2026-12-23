@@ -11,6 +11,7 @@ from PyQt6.QtGui import QImage, QPixmap
 from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
                              QPushButton, QVBoxLayout, QWidget)
 
+from .lang import tr
 from . import kwin
 from .phrases import fold
 
@@ -30,7 +31,7 @@ def save(text: str = "", image: QImage | None = None, app: str = "") -> str:
         path = f"{base}-{n}"
     os.mkdir(path, 0o700)
     if image is not None and not image.save(os.path.join(path, "image.jpg"), "JPEG", 88):
-        raise NoteError("Nie udało się zapisać obrazu.")
+        raise NoteError(tr("The picture could not be saved.", "Nie udało się zapisać obrazu."))
     _write(path, {"text": text, "app": app, "created": time.strftime("%Y-%m-%d %H:%M")})
     return path
 
@@ -70,7 +71,7 @@ def screenshot() -> QImage:
         img = QImage(path)
         if not img.isNull():
             return img
-    raise NoteError("Nie udało się zrobić zrzutu ekranu.")
+    raise NoteError(tr("The screenshot could not be taken.", "Nie udało się zrobić zrzutu ekranu."))
 
 
 def _wl(*args: str) -> bytes:
@@ -82,9 +83,10 @@ def from_clipboard(primary: bool = False) -> tuple[str, QImage | None]:
     sel = ["-p"] if primary else []
     types = _wl(*sel, "-l").decode("utf-8", "replace").split("\n")
     if any("password" in t.lower() for t in types):
-        raise NoteError("Schowek zawiera hasło, nie zapisuję go.")
+        raise NoteError(tr("The clipboard holds a password, so it is not saved.", "Schowek zawiera hasło, nie zapisuję go."))
     if any(t.startswith("text/uri-list") for t in types):
-        raise NoteError("W schowku są pliki, a notatka przyjmuje tekst albo obraz.")
+        raise NoteError(tr("The clipboard holds files, and a note takes text or a picture.",
+                           "W schowku są pliki, a notatka przyjmuje tekst albo obraz."))
     if any(t.startswith("text/") or t in ("UTF8_STRING", "STRING") for t in types):
         text = _wl(*sel, "-n").decode("utf-8", "replace").strip()
         if text:
@@ -94,7 +96,7 @@ def from_clipboard(primary: bool = False) -> tuple[str, QImage | None]:
         img = QImage.fromData(_wl(*sel, "-t", kind))
         if not img.isNull():
             return "", img
-    raise NoteError("Nic nie jest zaznaczone." if primary else "Schowek jest pusty.")
+    raise NoteError(tr("Nothing is selected.", "Nic nie jest zaznaczone.") if primary else tr("The clipboard is empty.", "Schowek jest pusty."))
 
 
 def copy(note: dict) -> None:
@@ -109,29 +111,29 @@ def copy(note: dict) -> None:
 class NotesWindow(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Notatki elo_combo")
+        self.setWindowTitle(tr("elo_combo notes", "Notatki elo_combo"))
         self.resize(860, 560)
         root = QHBoxLayout(self)
         left, right = QVBoxLayout(), QVBoxLayout()
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Szukaj w notatkach")
+        self.search.setPlaceholderText(tr("Search the notes", "Szukaj w notatkach"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._fill)
         self.list = QListWidget()
         self.list.setWordWrap(True)
         self.list.currentItemChanged.connect(self._show)
-        new = QPushButton("Nowa notatka")
+        new = QPushButton(tr("New note", "Nowa notatka"))
         new.clicked.connect(self._new)
         for w in (self.search, self.list, new):
             left.addWidget(w)
         self.image = QLabel()
         self.image.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.text = QPlainTextEdit()
-        self.text.setPlaceholderText("Treść albo opis")
+        self.text.setPlaceholderText(tr("Text or description", "Treść albo opis"))
         self.info = QLabel()
         row = QHBoxLayout()
         self.buttons = []
-        for label, fn in (("Zapisz", self._save), ("Kopiuj", self._copy), ("Przenieś do kosza", self._trash)):
+        for label, fn in ((tr("Save", "Zapisz"), self._save), (tr("Copy", "Kopiuj"), self._copy), (tr("Move to trash", "Przenieś do kosza"), self._trash)):
             b = QPushButton(label)
             b.clicked.connect(fn)
             row.addWidget(b)
@@ -161,7 +163,7 @@ class NotesWindow(QWidget):
         for n in self.notes:
             if q and q not in fold(n.get("text", "") + " " + n.get("app", "")):
                 continue
-            first = (n.get("text", "").strip().split("\n")[0] or "Zrzut ekranu")[:70]
+            first = (n.get("text", "").strip().split("\n")[0] or tr("Screenshot", "Zrzut ekranu"))[:70]
             it = QListWidgetItem(("🖼 " if n["image"] else "") + first + "\n" + n.get("created", ""))
             it.setData(Qt.ItemDataRole.UserRole, n)
             self.list.addItem(it)
@@ -175,7 +177,7 @@ class NotesWindow(QWidget):
     def _show(self, item, _=None) -> None:
         n = self.current = item.data(Qt.ItemDataRole.UserRole) if item else None
         self.text.setPlainText(n.get("text", "") if n else "")
-        self.info.setText(" · ".join(x for x in (n.get("created"), n.get("app")) if x) if n else "Brak notatek")
+        self.info.setText(" · ".join(x for x in (n.get("created"), n.get("app")) if x) if n else tr("No notes", "Brak notatek"))
         pix = QPixmap(n["image"]) if n and n["image"] else QPixmap()
         self.image.setVisible(not pix.isNull())
         if not pix.isNull():
@@ -195,18 +197,18 @@ class NotesWindow(QWidget):
         if n:
             _write(n["path"], {**{k: v for k, v in n.items() if k not in ("path", "image")}, "text": self.text.toPlainText()})
             self.reload(n["path"])
-            self.info.setText("Zapisano")
+            self.info.setText(tr("Saved", "Zapisano"))
 
     def _copy(self) -> None:
         if self.current:
             copy(self.current)
-            self.info.setText("Skopiowano " + ("obraz" if self.current["image"] else "tekst"))
+            self.info.setText(tr("Copied the ", "Skopiowano ") + (tr("picture", "obraz") if self.current["image"] else tr("text", "tekst")))
 
     def _trash(self) -> None:
         n = self.current
-        if not n or QMessageBox.question(self, "Kosz", "Przenieść tę notatkę do kosza?") != QMessageBox.StandardButton.Yes:
+        if not n or QMessageBox.question(self, tr("Trash", "Kosz"), tr("Move this note to the trash?", "Przenieść tę notatkę do kosza?")) != QMessageBox.StandardButton.Yes:
             return
         r = subprocess.run(["gio", "trash", n["path"]], capture_output=True, text=True)
         self.reload()
         if r.returncode:
-            self.info.setText("Nie udało się: " + r.stderr.strip()[:120])
+            self.info.setText(tr("That did not work: ", "Nie udało się: ") + r.stderr.strip()[:120])

@@ -6,13 +6,17 @@ import subprocess
 
 from PyQt6.QtGui import QKeySequence
 
+from .lang import tr
+
 COMPONENT = "elo_combo"
-ACTION_ID = [COMPONENT, "toggle", "elo_combo", "Pokaż lub ukryj pasek elo_combo"]
-VOICE_ID = [COMPONENT, "voice", "elo_combo", "Dyktuj polecenie dla elo_combo (Handy)"]
-PAUSE_ID = [COMPONENT, "pause", "elo_combo", "Wstrzymaj zadanie elo_combo lub rusz dalej"]
-CLAUDE_ID = [COMPONENT, "claude", "elo_combo", "Dyktuj w aplikacji Claude"]
-SHORTCUTS = {"shortcut": (ACTION_ID, "Pokaż lub ukryj pasek:"), "voice_shortcut": (VOICE_ID, "Zacznij lub skończ dyktowanie:"),
-             "pause_shortcut": (PAUSE_ID, "Pauza / dalej:"), "claude_shortcut": (CLAUDE_ID, "Dyktuj w aplikacji Claude:")}
+ACTION_ID = [COMPONENT, "toggle", "elo_combo", tr("Show or hide the elo_combo bar", "Pokaż lub ukryj pasek elo_combo")]
+VOICE_ID = [COMPONENT, "voice", "elo_combo", tr("Dictate a request to elo_combo (Handy)", "Dyktuj polecenie dla elo_combo (Handy)")]
+PAUSE_ID = [COMPONENT, "pause", "elo_combo", tr("Pause the elo_combo task or go on", "Wstrzymaj zadanie elo_combo lub rusz dalej")]
+CLAUDE_ID = [COMPONENT, "claude", "elo_combo", tr("Dictate in the Claude app", "Dyktuj w aplikacji Claude")]
+SHORTCUTS = {"shortcut": (ACTION_ID, tr("Show or hide the bar:", "Pokaż lub ukryj pasek:")), "voice_shortcut": (VOICE_ID, tr("Start or stop dictation:",
+                                                                                                "Zacznij lub skończ dyktowanie:")),
+             "pause_shortcut": (PAUSE_ID, tr("Pause / continue:", "Pauza / dalej:")), "claude_shortcut": (CLAUDE_ID, tr("Dictate in the Claude app:",
+                                                                                               "Dyktuj w aplikacji Claude:"))}
 AUTOSTART = os.path.expanduser("~/.config/autostart/elo_combo.desktop")
 
 

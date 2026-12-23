@@ -8,15 +8,16 @@ from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QKeyEvent
 from PyQt6.QtWidgets import (QApplication, QComboBox, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QSlider, QTextBrowser, QVBoxLayout, QWidget)
 
+from .lang import tr
 from . import usage
 
-MODELS = [("sonnet", "Sonnet"), ("haiku", "Haiku (szybki)"), ("claude-opus-5-5", "Opus 5.5"),
+MODELS = [("sonnet", "Sonnet"), ("haiku", tr("Haiku (fast)", "Haiku (szybki)")), ("claude-opus-5-5", "Opus 5.5"),
           ("claude-opus-5-6", "Opus 5.6")]
 
 HISTORY_MAX = 200
-PLACES = [("Góra, po lewej", 0.0, "top"), ("Góra, na środku", 0.5, "top"), ("Góra, po prawej", 1.0, "top"),
-          ("Dół, po lewej", 0.0, "bottom"), ("Dół, na środku", 0.5, "bottom"), ("Dół, po prawej", 1.0, "bottom")]
-LISTENING = "🎙 Słucham…  (Ctrl kończy, Esc anuluje)"
+PLACES = [(tr("Top left", "Góra, po lewej"), 0.0, "top"), (tr("Top centre", "Góra, na środku"), 0.5, "top"), (tr("Top right", "Góra, po prawej"), 1.0, "top"),
+          (tr("Bottom left", "Dół, po lewej"), 0.0, "bottom"), (tr("Bottom centre", "Dół, na środku"), 0.5, "bottom"), (tr("Bottom right", "Dół, po prawej"), 1.0, "bottom")]
+LISTENING = tr("🎙 Listening…  (Ctrl ends, Esc cancels)", "🎙 Słucham…  (Ctrl kończy, Esc anuluje)")
 CHECK_STEPS = [0, 2, 3, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120]  # seconds between looks at the screen; 0: automatic
 
 STYLE = """
@@ -125,13 +126,13 @@ class Bar(QWidget):
         self.grip = QLabel("⠿")
         self.grip.setObjectName("grip")
         self.grip.setCursor(Qt.CursorShape.SizeAllCursor)
-        self.grip.setToolTip("Przeciągnij, żeby przesunąć pasek. Kliknij, żeby wybrać miejsce.")
+        self.grip.setToolTip(tr("Drag to move the bar. Click to choose a place.", "Przeciągnij, żeby przesunąć pasek. Kliknij, żeby wybrać miejsce."))
         row.addWidget(self.grip)
         self.dot = QLabel("●")
         self.dot.setStyleSheet("color:#ff8a3d; font-size: 14px;")
         row.addWidget(self.dot)
         self.input = _Input()
-        self.input.setPlaceholderText("Co mam zrobić?  (Enter wysyła, Esc chowa)")
+        self.input.setPlaceholderText(tr("What should I do?  (Enter sends, Esc hides)", "Co mam zrobić?  (Enter wysyła, Esc chowa)"))
         self.input.returnPressed.connect(self._on_return)
         self.input.escape.connect(self._on_escape)
         self.input.pasted.connect(self._on_pasted)
@@ -142,21 +143,24 @@ class Bar(QWidget):
         self._fill_models(model, models)
         self.model.currentIndexChanged.connect(lambda _: self.model_changed.emit(self.model.currentData()))
         row.addWidget(self.model)
-        self.web_btn = QPushButton("W tle")
+        self.web_btn = QPushButton(tr("Background", "W tle"))
         self.web_btn.setObjectName("web")
         self.web_btn.setCheckable(True)
         self.web_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.web_btn.setToolTip("Włączone: polecenia wykonuje osobna przeglądarka w tle, bez Twojej myszy i klawiatury")
+        self.web_btn.setToolTip(tr("On: requests run in a separate background browser, without your mouse and keyboard",
+                                   "Włączone: polecenia wykonuje osobna przeglądarka w tle, bez Twojej myszy i klawiatury"))
         row.addWidget(self.web_btn)
-        self.quiet_btn = QPushButton("Ucisz")
+        self.quiet_btn = QPushButton(tr("Silence", "Ucisz"))
         self.quiet_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.quiet_btn.setToolTip("Przerwij czytanie tej odpowiedzi. Zadanie trwa dalej, następna odpowiedź znowu będzie czytana.")
+        self.quiet_btn.setToolTip(tr("Stop reading this reply. The task goes on, and the next reply will be read again.",
+                                     "Przerwij czytanie tej odpowiedzi. Zadanie trwa dalej, następna odpowiedź znowu będzie czytana."))
         self.quiet_btn.clicked.connect(self.quiet_clicked.emit)
         self.quiet_btn.hide()
         row.addWidget(self.quiet_btn)
-        self.pause_btn = QPushButton("Pauza")
+        self.pause_btn = QPushButton(tr("Pause", "Pauza"))
         self.pause_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.pause_btn.setToolTip("Wstrzymaj agenta i oddaj mysz. Dalej rusza od tego samego miejsca, bez zaczynania od nowa.")
+        self.pause_btn.setToolTip(tr("Pause the agent and take the mouse back. Continue goes on from the same place, without starting over.",
+                                     "Wstrzymaj agenta i oddaj mysz. Dalej rusza od tego samego miejsca, bez zaczynania od nowa."))
         self.pause_btn.clicked.connect(self.pause_clicked.emit)
         self.pause_btn.hide()
         row.addWidget(self.pause_btn)
@@ -168,12 +172,12 @@ class Bar(QWidget):
         gear = QPushButton("⚙")
         gear.setObjectName("x")
         gear.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        gear.setToolTip("Ustawienia")
+        gear.setToolTip(tr("Settings", "Ustawienia"))
         gear.clicked.connect(lambda: self.settings_clicked.emit())
         row.addWidget(gear)
         close = QPushButton("✕")
         close.setObjectName("x")
-        close.setToolTip("Schowaj pasek (zadanie trwa dalej)")
+        close.setToolTip(tr("Hide the bar (the task goes on)", "Schowaj pasek (zadanie trwa dalej)"))
         close.clicked.connect(self._hide_by_user)
         row.addWidget(close)
         root.addLayout(row)
@@ -188,11 +192,11 @@ class Bar(QWidget):
         info = QHBoxLayout()
         info.setSpacing(2)
         info.addWidget(self.usage, 1)
-        self.copy_btn = QPushButton("Kopiuj odpowiedź")
+        self.copy_btn = QPushButton(tr("Copy reply", "Kopiuj odpowiedź"))
         self.copy_btn.clicked.connect(lambda: self.copy_requested.emit(self.last_reply()))
-        self.history_btn = QPushButton("Historia")
+        self.history_btn = QPushButton(tr("History", "Historia"))
         self.history_btn.clicked.connect(self.toggle_history)
-        self.all_btn = QPushButton("Wszystkie rozmowy")
+        self.all_btn = QPushButton(tr("All conversations", "Wszystkie rozmowy"))
         self.all_btn.clicked.connect(self.all_history.emit)
         for b in (self.copy_btn, self.all_btn, self.history_btn):
             b.setObjectName("small")
@@ -204,25 +208,27 @@ class Bar(QWidget):
 
         pace = QHBoxLayout()
         pace.setSpacing(8)
-        tip = ("Najdłuższy czas czekania, zanim model znowu spojrzy na ekran. Działa od razu, także w trakcie zadania.\n"
+        tip = (tr("The longest wait before the model looks at the screen again. Works at once, also during a task.\nShorter: faster work, but more tokens. Longer: for example when generating pictures.\nIf the screen changes and settles sooner, the model does not wait to the end. Auto: the model chooses the time.",
+                  "Najdłuższy czas czekania, zanim model znowu spojrzy na ekran. Działa od razu, także w trakcie zadania.\n"
                "Krócej: szybsza praca, ale więcej tokenów. Dłużej: na przykład przy generowaniu zdjęć.\n"
-               "Gdy ekran zmieni się i uspokoi wcześniej, model nie czeka do końca. Auto: czas wybiera model.")
+               "Gdy ekran zmieni się i uspokoi wcześniej, model nie czeka do końca. Auto: czas wybiera model."))
         self.check = QSlider(Qt.Orientation.Horizontal)
         self.check.setRange(0, len(CHECK_STEPS) - 1)
         self.check.setPageStep(1)
         self.check.setFixedWidth(190)
         self.check.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.check_label = QLabel("")
-        for w in (QLabel("Sprawdzaj ekran co"), self.check, self.check_label):
+        for w in (QLabel(tr("Check the screen every", "Sprawdzaj ekran co")), self.check, self.check_label):
             if w is not self.check:
                 w.setObjectName("usage")
             w.setToolTip(tip)
             pace.addWidget(w)
         pace.addStretch(1)
-        self.ready_btn = QPushButton("Już gotowe")
+        self.ready_btn = QPushButton(tr("Ready now", "Już gotowe"))
         self.ready_btn.setObjectName("ready")
         self.ready_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.ready_btn.setToolTip("Zakończ czekanie: agent od razu spojrzy na ekran i zacznie działać dalej")
+        self.ready_btn.setToolTip(tr("End the wait: the agent looks at the screen at once and goes on",
+                                     "Zakończ czekanie: agent od razu spojrzy na ekran i zacznie działać dalej"))
         self.ready_btn.clicked.connect(lambda: self.ready_clicked.emit())
         self.ready_btn.hide()
         pace.addWidget(self.ready_btn)
@@ -249,7 +255,7 @@ class Bar(QWidget):
         self.resume_label = QLabel("")
         self.resume_label.setObjectName("status")
         rr.addWidget(self.resume_label, 1)
-        for label, yes in (("Wznów", True), ("Odrzuć", False)):
+        for label, yes in ((tr("Resume", "Wznów"), True), (tr("Discard", "Odrzuć"), False)):
             b = QPushButton(label)
             b.setObjectName("ok" if yes else "")
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -263,7 +269,7 @@ class Bar(QWidget):
         cr.setContentsMargins(0, 0, 0, 0)
         cr.addStretch(1)
         self._answers = {}
-        for what, label in (("no", "Anuluj"), ("yes", "Kontynuuj"), ("once", "Tylko w tym zadaniu"), ("always", "Zawsze")):
+        for what, label in (("no", tr("Cancel", "Anuluj")), ("yes", tr("Continue", "Kontynuuj")), ("once", tr("Only in this task", "Tylko w tym zadaniu")), ("always", tr("Always", "Zawsze"))):
             b = QPushButton(label)
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             b.clicked.connect(lambda _, w=what: self._answer(w))
@@ -337,7 +343,8 @@ class Bar(QWidget):
         if self.model.findData(current) < 0:  # chosen earlier, but its provider has not answered (yet)
             self.model.addItem(current.split(":", 1)[-1].split("/")[-1], current)
         self.model.setCurrentIndex(self.model.findData(current))
-        self.model.setToolTip("claude: Anthropic · Codex: OpenAI (konto ChatGPT) · Lokalny: Ollama na tym komputerze")
+        self.model.setToolTip(tr("claude: Anthropic · Codex: OpenAI (ChatGPT account) · Local: Ollama on this computer",
+                                 "claude: Anthropic · Codex: OpenAI (konto ChatGPT) · Lokalny: Ollama na tym komputerze"))
         self.model.blockSignals(False)
 
     def set_models(self, extra) -> None:
@@ -373,7 +380,7 @@ class Bar(QWidget):
 
     def toggle_history(self) -> None:
         show = not self.history_view.isVisible()
-        self.history_btn.setText("Zwiń" if show else "Historia")
+        self.history_btn.setText(tr("Collapse", "Zwiń") if show else tr("History", "Historia"))
         if show:
             self._render_history()
         self.history_view.setVisible(show)
@@ -381,8 +388,8 @@ class Bar(QWidget):
         self.adjustSize()
 
     def _render_history(self) -> None:
-        look = {"user": ("Ty", "#ff8a3d"), "say": ("elo_combo", "#4cd964"), "error": ("Błąd", "#ff7a7a"),
-                "confirm": ("Pytanie", "#ffd60a")}
+        look = {"user": (tr("You", "Ty"), "#ff8a3d"), "say": ("elo_combo", "#4cd964"), "error": (tr("Error", "Błąd"), "#ff7a7a"),
+                "confirm": (tr("Question", "Pytanie"), "#ffd60a")}
         self.history_view.setHtml("".join(
             f'<p style="margin:4px"><span style="color:{look[k][1]}">{look[k][0]}</span> '
             f'<span style="color:#777">{t}</span><br>{html.escape(x).replace(chr(10), "<br>")}</p>'
@@ -397,7 +404,8 @@ class Bar(QWidget):
         self.pause_btn.setVisible(busy)
         self.set_paused(self._paused and busy)
         self.model.setEnabled(not busy)
-        self.input.setPlaceholderText("Dodaj do zadania…" if busy else "Co mam zrobić?  (Enter wysyła, Esc chowa)")
+        self.input.setPlaceholderText(tr("Add to the task…", "Dodaj do zadania…") if busy else tr("What should I do?  (Enter sends, Esc hides)",
+                                                                          "Co mam zrobić?  (Enter wysyła, Esc chowa)"))
         self.dot.setStyleSheet(f"color:{'#ff8a3d' if not busy else '#4cd964'}; font-size: 14px;")
         if not busy:
             QTimer.singleShot(4000, lambda: (not self._busy) and self.status.hide() or self.adjustSize())
@@ -405,7 +413,7 @@ class Bar(QWidget):
 
     def set_paused(self, paused: bool) -> None:
         self._paused = paused
-        self.pause_btn.setText("Dalej" if paused else "Pauza")
+        self.pause_btn.setText(tr("Continue", "Dalej") if paused else tr("Pause", "Pauza"))
         self.pause_btn.setObjectName("ok" if paused else "")
         self.pause_btn.style().unpolish(self.pause_btn)
         self.pause_btn.style().polish(self.pause_btn)
@@ -451,7 +459,7 @@ class Bar(QWidget):
 
     def offer_resume(self, instruction: str) -> None:
         """Empty: nothing to resume."""
-        text = "Niedokończone zadanie: " + " ".join(instruction.split())
+        text = tr("Unfinished task: ", "Niedokończone zadanie: ") + " ".join(instruction.split())
         self.resume_label.setText(self.resume_label.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, 440))
         self.resume_label.setToolTip(html.escape(instruction))
         self.resume_row.setVisible(bool(instruction))
@@ -463,7 +471,7 @@ class Bar(QWidget):
         for what, b in self._answers.items():
             b.setVisible(what in {"confirm": ("no", "yes"), "access": ("no", "once", "always"),
                                   "access_once": ("no", "once")}[kind])
-        self._answers["no"].setText("Anuluj" if kind == "confirm" else "Nie pozwalaj")
+        self._answers["no"].setText(tr("Cancel", "Anuluj") if kind == "confirm" else tr("Don't allow", "Nie pozwalaj"))
         self._msg_timer.stop()
         self.add_history("confirm", question)
         self._show_msg("say", "⚠ " + question)
@@ -522,7 +530,8 @@ class Bar(QWidget):
         """A countdown before the microphone goes off by itself. None: plenty of time."""
         if self.voice_state == "listening":
             self.input.setPlaceholderText(LISTENING if seconds is None else
-                                          f"🎙 {'Cisza' if silence else 'Długie nagranie'}, wyłączę mikrofon za {max(0, round(seconds))} s")
+                                          tr(f"🎙 {'Silence' if silence else 'Long recording'}, the microphone goes off in {max(0, round(seconds))} s",
+                                             f"🎙 {'Cisza' if silence else 'Długie nagranie'}, wyłączę mikrofon za {max(0, round(seconds))} s"))
 
     def hold_voice(self, why: str) -> None:
         """The transcript will wait in the bar instead of being sent."""
@@ -530,7 +539,7 @@ class Bar(QWidget):
 
     def stop_voice(self) -> None:
         self.voice_state = "transcribing"
-        self.input.setPlaceholderText("Przepisuję…")
+        self.input.setPlaceholderText(tr("Transcribing…", "Przepisuję…"))
         self._voice_timer.start(300000)
 
     def end_voice(self) -> None:
@@ -543,7 +552,7 @@ class Bar(QWidget):
         print(time.strftime("%H:%M:%S"), "VOICE timeout state=%r" % self.voice_state, file=sys.stderr, flush=True)
         if self.voice_state:
             self.end_voice()
-            self.show_message("error", "Nie dostałem tekstu z Handy.")
+            self.show_message("error", tr("No text came from Handy.", "Nie dostałem tekstu z Handy."))
             self.voice_lost.emit()
 
     def _on_pasted(self) -> None:
@@ -566,8 +575,10 @@ class Bar(QWidget):
             return
         self.end_voice()
         if self._hold:
-            self._show_msg("say", self._hold + " Tekst czeka w pasku. Enter wyśle go do agenta."
-                           + (" Zadanie stoi do tego czasu; Dalej rusza bez tego tekstu." if self._paused else ""))
+            self._show_msg("say", self._hold + tr(" The text is waiting in the bar. Enter sends it to the agent.",
+                                                  " Tekst czeka w pasku. Enter wyśle go do agenta.")
+                           + (tr(" The task is on hold until then; Continue goes on without this text.",
+                                 " Zadanie stoi do tego czasu; Dalej rusza bez tego tekstu.") if self._paused else ""))
             self._hold = ""
             return
         self._on_return()
@@ -587,7 +598,7 @@ class Bar(QWidget):
                 self._esc_armed = False
             else:
                 self._esc_armed = True
-                self.set_status("Esc jeszcze raz, żeby zatrzymać")
+                self.set_status(tr("Esc once more to stop", "Esc jeszcze raz, żeby zatrzymać"))
                 QTimer.singleShot(1200, lambda: setattr(self, "_esc_armed", False))
         else:
             self._hide_by_user()

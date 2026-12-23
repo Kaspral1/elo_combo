@@ -25,6 +25,7 @@ A running app keeps the old code until it is restarted.
 - `perception.py`, `a11y.py`, `ocr.py`, `capture.py`: reading the screen
 - `actuation.py`, `kwin.py`, `browser.py`: input, window control, DevTools
 - `model.py`, `providers.py`: Claude CLI, Codex, Ollama
+- `lang.py`: the language of the app, `tr()`
 - `access.py`: app permissions, checked in code before every look and action
 - `phrases.py`, `macros.py`, `schedule.py`: what runs without the model
 - `settings.py`, `desktop.py`, `speech.py`: settings window, global shortcuts and autostart, reading aloud
@@ -33,7 +34,11 @@ A running app keeps the old code until it is restarted.
 
 ## Conventions and pitfalls
 
-- Text shown to the user is Polish. Code, comments, README and commits are English; commits use `feat:`, `docs:` etc.
+- Every text shown to the user is written as `tr("English", "Polski")` from `lang.py`. The language is read once at the start.
+- New spoken phrases in `phrases.py` and `schedule.py` need a Polish and an English form.
+- Code, comments and commits are English; commits use `feat:`, `docs:` etc.
+- `README.md` is the original. After changing it, change `docs/README.*.md` too. Screenshots in `docs/images/` are English
+  and show made-up data only.
 - Agents run in worker threads. Reach the UI only through Qt signals.
 - Long waits in the agent must call `_check()`, or pause and stop will not work there.
 - Real input comes from ydotool: before testing on the desktop, check that no task is running.

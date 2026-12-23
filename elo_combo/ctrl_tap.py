@@ -14,6 +14,8 @@ import time
 import evdev
 from evdev import ecodes as e
 
+from .lang import tr
+
 CTRLS = (e.KEY_LEFTCTRL, e.KEY_RIGHTCTRL)
 TAP_MAX_HOLD = 0.40
 TAP_MAX_GAP = 0.50
@@ -58,7 +60,8 @@ def released(timeout: float = 2.0) -> bool:
 def start(on_double_tap, is_recording, on_stop_tap, on_double_esc=None, on_enter=None) -> str:
     """Start the listener thread. Returns '' or a problem description. on_double_tap=None turns Ctrl off."""
     if not _keyboards():
-        return "Brak dostępu do klawiatury dla 2× Ctrl i 2× Esc (czy jesteś w grupie input?)."
+        return tr("No access to the keyboard for double Ctrl and double Esc (are you in the input group?).",
+                  "Brak dostępu do klawiatury dla 2× Ctrl i 2× Esc (czy jesteś w grupie input?).")
     threading.Thread(target=_loop, args=(on_double_tap, is_recording, on_stop_tap, on_double_esc, on_enter), daemon=True).start()
     return ""
 

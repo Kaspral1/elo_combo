@@ -15,6 +15,7 @@ import subprocess
 import threading
 import time
 
+from .lang import tr
 from .model import ClaudeSession, ModelError, _env
 
 OLLAMA_HOST = ("127.0.0.1", 11434)
@@ -43,7 +44,7 @@ def discover() -> list[tuple[str, str]]:
         pass
     try:
         for m in _ollama_get("/api/tags").get("models", []):
-            out.append(("ollama:" + m["name"], "Lokalny " + m["name"].split("/")[-1].removesuffix(":latest")))
+            out.append(("ollama:" + m["name"], tr("Local ", "Lokalny ") + m["name"].split("/")[-1].removesuffix(":latest")))
     except (OSError, ValueError, http.client.HTTPException):
         pass
     return out
@@ -97,7 +98,7 @@ class CodexSession:
         env = _codex_env()
         exe = shutil.which("codex", path=env["PATH"])
         if not exe:
-            raise ModelError("Nie znalazłem polecenia `codex` (Codex CLI).")
+            raise ModelError(tr("The command `codex` (Codex CLI) was not found.", "Nie znalazłem polecenia `codex` (Codex CLI)."))
         args = [exe, "app-server"]
         for f in _OFF:
             args += ["-c", f"features.{f}=false"]
@@ -116,7 +117,8 @@ class CodexSession:
         self._write({"jsonrpc": "2.0", "method": "initialized"})
         account = self._request("account/read", {}).get("account") or {}
         if account.get("type") != "chatgpt":
-            raise ModelError("Codex nie jest zalogowany kontem ChatGPT. Uruchom `codex login` w terminalu.")
+            raise ModelError(tr("Codex is not signed in with a ChatGPT account. Run `codex login` in a terminal.",
+                                "Codex nie jest zalogowany kontem ChatGPT. Uruchom `codex login` w terminalu."))
 
     @staticmethod
     def _read(proc, q) -> None:
@@ -130,12 +132,12 @@ class CodexSession:
     def _write(self, obj: dict) -> None:
         proc = self.proc
         if proc is None:
-            raise ModelError("Codex został zatrzymany.")
+            raise ModelError(tr("Codex was stopped.", "Codex został zatrzymany."))
         try:
             proc.stdin.write(json.dumps(obj) + "\n")
             proc.stdin.flush()
         except OSError:
-            raise ModelError("Proces codex zakończył się.")
+            raise ModelError(tr("The codex process ended.", "Proces codex zakończył się."))
 
     def _next(self, timeout: float) -> dict:
         """The next message. Anything Codex asks permission for is refused."""
@@ -145,10 +147,10 @@ class CodexSession:
                 m = self.events.get(timeout=max(0.1, end - time.monotonic()))
             except queue.Empty:
                 self.stop()
-                raise ModelError("Codex nie odpowiedział na czas.")
+                raise ModelError(tr("Codex did not answer in time.", "Codex nie odpowiedział na czas."))
             if "_exit" in m:
                 self.proc = None
-                raise ModelError("Proces codex zakończył się (kod %s)." % m["_exit"])
+                raise ModelError(tr("The codex process ended (code %s).", "Proces codex zakończył się (kod %s).") % m["_exit"])
             if "id" in m and "method" in m:
                 self._write({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32601, "message": "not supported"}})
                 continue
@@ -176,7 +178,7 @@ class CodexSession:
     def _open_thread(self) -> None:
         cfg = self._request("config/read", {}).get("config")
         if not isinstance(cfg, dict):
-            raise ModelError("Codex: nie udało się odczytać konfiguracji.")
+            raise ModelError(tr("Codex: its configuration could not be read.", "Codex: nie udało się odczytać konfiguracji."))
         off = lambda k: {name: {"enabled": False} for name in (cfg.get(k) or {})}
         r = self._request("thread/start", {
             "model": self.model, "modelProvider": "openai", "allowProviderModelFallback": False, "cwd": _empty_dir(),
@@ -185,7 +187,8 @@ class CodexSession:
             "config": {"mcp_servers": off("mcp_servers"), "plugins": off("plugins"),
                        "features": dict.fromkeys(_OFF, False), "web_search": "disabled"}})
         if r.get("model") != self.model:
-            raise ModelError(f"Codex podstawił inny model ({r.get('model')}) zamiast {self.model}.")
+            raise ModelError(tr(f"Codex used another model ({r.get('model')}) instead of {self.model}.",
+                                f"Codex podstawił inny model ({r.get('model')}) zamiast {self.model}."))
         self._thread = r["thread"]["id"]
 
     def send(self, text: str, image_jpeg_b64: str | None = None):
@@ -210,7 +213,8 @@ class CodexSession:
                 item = p.get("item") or {}
                 if method in ("item/started", "item/completed") and item.get("type") not in _ITEMS or method == "hook/started":
                     self.stop()
-                    raise ModelError("Codex próbował użyć narzędzia (%s), więc go zatrzymałem." % item.get("type", "hook"))
+                    raise ModelError(tr("Codex tried to use a tool (%s), so it was stopped.",
+                                        "Codex próbował użyć narzędzia (%s), więc go zatrzymałem.") % item.get("type", "hook"))
                 if method == "item/agentMessage/delta" or \
                         method == "item/completed" and item.get("type") == "agentMessage" and item.get("id") not in seen:
                     mid = p.get("itemId") or item.get("id")
@@ -296,7 +300,7 @@ class OllamaSession:
             while True:
                 line = resp.readline()
                 if not line:
-                    raise ModelError("Ollama przerwała odpowiedź.")
+                    raise ModelError(tr("Ollama broke off the answer.", "Ollama przerwała odpowiedź."))
                 d = json.loads(line)
                 if d.get("error"):
                     raise ModelError("Ollama: " + str(d["error"])[:300])
@@ -312,6 +316,7 @@ class OllamaSession:
                                        "cache_read": 0, "cost_usd": 0, "replies": 1})
                     return
         except (OSError, ValueError, http.client.HTTPException) as e:
-            raise ModelError(f"Ollama nie odpowiada ({type(e).__name__}). Czy usługa działa?")
+            raise ModelError(tr(f"Ollama does not respond ({type(e).__name__}). Is the service running?",
+                                f"Ollama nie odpowiada ({type(e).__name__}). Czy usługa działa?"))
         finally:
             conn.close()

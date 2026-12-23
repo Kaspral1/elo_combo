@@ -14,6 +14,7 @@ from __future__ import annotations
 import functools
 import time
 
+from .lang import LANG, tr
 from .actuation import TERMINALS, _desktop_files
 
 DEFAULT = {"mode": "ask", "allowed": [], "terminals": False, "asked": []}
@@ -74,7 +75,7 @@ def _names(_minute: int) -> dict[str, str]:
     for stem, txt in _desktop_files():
         lines = txt.splitlines()
         wm = next((l.split("=", 1)[1].strip().lower() for l in lines if l.startswith("StartupWMClass=")), "")
-        name = next((n for key in ("Name[pl]=", "Name=") for l in lines if l.startswith(key) and (n := l[len(key):].strip())), "")
+        name = next((n for key in (f"Name[{LANG}]=", "Name=") for l in lines if l.startswith(key) and (n := l[len(key):].strip())), "")
         if name:
             out.setdefault(stem.lower(), name)
             if wm:
@@ -97,5 +98,5 @@ def label(cls: str) -> str:
     """A readable app name for a window class."""
     c = cls.lower()
     if c == "plasmashell":
-        return "Pulpit i panel Plasma"
+        return tr("Desktop and Plasma panel", "Pulpit i panel Plasma")
     return _names(int(time.time() // 60)).get(c) or cls.rsplit(".", 1)[-1] or cls

@@ -6,6 +6,8 @@ import os
 import threading
 import time
 
+from .lang import LANG, tr
+
 PATH = os.path.expanduser("~/.local/state/elo_combo-usage.json")
 FIELDS = ("input", "output", "cache_read", "cost_usd", "replies")
 _lock = threading.Lock()
@@ -60,6 +62,8 @@ def total(by_model: dict) -> dict:
 def fmt(n: float) -> str:
     if n < 1000:
         return str(int(n))
+    if LANG != "pl":
+        return f"{n / 1000:.1f}k" if n < 999_950 else f"{n / 1e6:.2f}M"
     if n < 999_950:
         return f"{n / 1000:.1f} tys.".replace(".", ",", 1)
     return f"{n / 1e6:.2f} mln".replace(".", ",", 1)
@@ -67,11 +71,13 @@ def fmt(n: float) -> str:
 
 def line(task: dict, day: dict) -> str:
     def part(u):
-        return f"{fmt(u['input'] + u['output'])} (+{fmt(u['cache_read'])} z cache)"
-    return f"Tokeny · zadanie: {part(task)} · dziś: {part(day)}"
+        return tr(f"{fmt(u['input'] + u['output'])} (+{fmt(u['cache_read'])} cached)",
+                  f"{fmt(u['input'] + u['output'])} (+{fmt(u['cache_read'])} z cache)")
+    return tr(f"Tokens · task: {part(task)} · today: {part(day)}", f"Tokeny · zadanie: {part(task)} · dziś: {part(day)}")
 
 
 def details(by_model: dict) -> str:
-    rows = [f"{m}: wejście {fmt(u['input'])}, wyjście {fmt(u['output'])}, z cache {fmt(u['cache_read'])}, "
-            f"odpowiedzi {u['replies']}" + (f", wg cennika API ok. ${u['cost_usd']:.2f}" if u["cost_usd"] else "") for m, u in by_model.items()]
-    return "Dzisiaj:\n" + ("\n".join(rows) or "brak zużycia")
+    rows = [tr(f"{m}: input {fmt(u['input'])}, output {fmt(u['output'])}, cached {fmt(u['cache_read'])}, replies {u['replies']}",
+               f"{m}: wejście {fmt(u['input'])}, wyjście {fmt(u['output'])}, z cache {fmt(u['cache_read'])}, "
+            f"odpowiedzi {u['replies']}") + (tr(f", about ${u['cost_usd']:.2f} at API list prices", f", wg cennika API ok. ${u['cost_usd']:.2f}") if u["cost_usd"] else "") for m, u in by_model.items()]
+    return tr("Today:\n", "Dzisiaj:\n") + ("\n".join(rows) or tr("nothing used", "brak zużycia"))

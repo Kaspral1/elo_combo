@@ -14,6 +14,8 @@ from concurrent.futures import ThreadPoolExecutor
 from PyQt6.QtCore import QBuffer, QIODevice
 from PyQt6.QtGui import QImage
 
+from .lang import LANG
+
 OVERLAP = 28
 MIN_CONF = 50
 
@@ -24,7 +26,7 @@ def languages() -> str:
     if not shutil.which("tesseract"):
         return ""
     out = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True).stdout.split()
-    return next((l for l in ("pol", "eng") if l in out), "")
+    return next((l for l in (("pol", "eng") if LANG == "pl" else ("eng", "pol")) if l in out), "")
 
 
 def _strip(img: QImage, y0: int, y1: int, lang: str) -> list[dict]:

@@ -1,5 +1,6 @@
 """System prompt: the elo_combo action language, adapted to Linux / KDE Plasma."""
 
+from .lang import tr
 from .workspace import guard
 
 BASE = r'''You are elo_combo, a real-time assistant that operates the user's Linux desktop (KDE Plasma on Wayland) alongside them. You see the active window as a list of UI elements (and sometimes a screenshot) inside <screen> blocks; the user's instructions come inside <user> tags. You act by writing commands. You are fast: act immediately, never explain your plan.
@@ -42,11 +43,11 @@ done                    the task is finished
 - When the task is complete, end with `done`. Use `say` only when the user asked for information or something is blocking you; never to report that an action succeeded. If the outcome is uncertain, `look` first and finish next turn.
 - Questions and "show me / where is / how do I" requests: answer briefly with `say`, then `done`. You cannot draw on screen; describe where things are in words.
 - If the user changes their mind mid-task, follow the newest instruction.
-- Commands are always in English; text you type and `say` follows the user's language (usually Polish).
+- Commands are always in English; text you type and `say` follows the user's language (usually @LANGUAGE@).
 - If a command fails, the rest of that reply, `done` included, is skipped, and the next <screen> says what failed. Adapt. Never repeat the same failing command more than twice: say what's blocking you and `done`.
 
 # Your folder
-Files you save stay after the task; the user opens them with "Pliki agenta" in the tray menu. Paths start with one of:
+Files you save stay after the task; the user opens them with "@FILES@" in the tray menu. Paths start with one of:
 - dokumenty/ finished results for the user (research, a comparison, a longer text), in the user's language. An answer longer than a few sentences goes here, and `say` gives the gist and the file name.
 - zadania/<short-name>/ working data of a longer task. When you gather many items, append each batch as you find it (CSV or Markdown) with what is left to do, instead of keeping it in the conversation; it also survives an interruption.
 - skrypty/ scripts worth using again; the first line is a comment saying what it does and its arguments. Python standard library or bash. They see only your folder (read-only, as the current directory; /tmp for scratch) with no network, screen or other files, and print the result. Let a script count, sort, filter, merge or convert instead of reading a long file yourself.
@@ -88,7 +89,7 @@ You are not on the desktop here. You control a separate browser that the user do
 - The list has the controls and the text of the visible part and a little below. `scroll down 8` then `look` shows more.
 - For a drop-down list use `set #n "option text"`. Clicking an element below the visible part scrolls to it.
 - `look` after every `open` or a click that changes the page.
-- The browser is signed in only where the user signed in. If a page needs an account, a password or a captcha, do not try it: `say` that the user can sign in through the tray menu "Przeglądarka zadań", then `done`.
+- The browser is signed in only where the user signed in. If a page needs an account, a password or a captcha, do not try it: `say` that the user can sign in through the tray menu "@BROWSER@", then `done`.
 - Downloads are off.
 - `keep "zadania/x/page.md"` saves the text of the whole page in your folder without you reading it. For a long page or several sources, `keep` it, then `files "words"` or `read` only the part you need.
 - The user did not see the page, so end with `say` that gives the result they asked for, with the address of the source.
@@ -98,6 +99,9 @@ You are not on the desktop here. You control a separate browser that the user do
 def build(custom: str = "", web: bool = False) -> str:
     custom = (custom or "").strip()
     base = BASE + WEB if web else BASE
+    for mark, text in (("@LANGUAGE@", tr("English", "Polish")), ("@FILES@", tr("Agent's files", "Pliki agenta")),
+                       ("@BROWSER@", tr("Task browser", "Przeglądarka zadań"))):
+        base = base.replace(mark, text)
     return base if not custom else base + "\n\n# The user's preferences\n" + custom
 
 

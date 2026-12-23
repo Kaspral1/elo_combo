@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import threading
 
+from .lang import tr
 from . import usage
 
 
@@ -40,7 +41,7 @@ class ClaudeSession:
     def _start(self) -> None:
         exe = shutil.which("claude", path=_env()["PATH"])
         if not exe:
-            raise ModelError("Nie znalazłem polecenia `claude` (Claude Code CLI).")
+            raise ModelError(tr("The command `claude` (Claude Code CLI) was not found.", "Nie znalazłem polecenia `claude` (Claude Code CLI)."))
         args = [exe, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                 "--include-partial-messages", "--model", self.model, "--effort", self.effort, "--tools", "",
                 "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--safe-mode",
@@ -114,18 +115,18 @@ class ClaudeSession:
             self.proc.stdin.flush()
         except (BrokenPipeError, OSError):
             self.stop()
-            raise ModelError("Proces claude zakończył się. " + " ".join(self._stderr[-3:]))
+            raise ModelError(tr("The claude process ended. ", "Proces claude zakończył się. ") + " ".join(self._stderr[-3:]))
         streamed = False
         while True:
             try:
                 ev = self.events.get(timeout=180)
             except queue.Empty:
                 self.stop()
-                raise ModelError("Model nie odpowiedział w ciągu 3 minut.")
+                raise ModelError(tr("The model did not answer within 3 minutes.", "Model nie odpowiedział w ciągu 3 minut."))
             t = ev.get("type")
             if t == "_exit":
                 self.proc = None
-                raise ModelError("Proces claude zakończył się (kod %s). %s" % (ev.get("code"), " ".join(self._stderr[-3:])))
+                raise ModelError(tr("The claude process ended (code %s). %s", "Proces claude zakończył się (kod %s). %s") % (ev.get("code"), " ".join(self._stderr[-3:])))
             if t == "stream_event":
                 e = ev.get("event", {})
                 if e.get("type") == "message_start":
@@ -141,5 +142,5 @@ class ClaudeSession:
                 self._partial = None
                 self._report(ev.get("usage"), ev.get("total_cost_usd"))
                 if ev.get("is_error"):
-                    raise ModelError(str(ev.get("result") or ev.get("subtype") or "błąd modelu"))
+                    raise ModelError(str(ev.get("result") or ev.get("subtype") or tr("model error", "błąd modelu")))
                 return

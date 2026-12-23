@@ -9,14 +9,16 @@ import re
 import subprocess
 import threading
 
+from .lang import LANG, tr
+
 MAX_CHARS = 600
 HOME = os.path.expanduser("~/.local/share/piper-tts")
 PIPER = os.path.join(HOME, "venv/bin/piper")
 VOICES = os.path.join(HOME, "voices")
 SYSTEM = "system"
-NAMES = {"gosia": "Gosia (kobieta)", "darkman": "Darkman (mężczyzna)", "zenski_wg_glos": "Głos żeński 2",
-         "meski_wg_glos": "Głos męski 2", "mc_speech": "MC Speech (mężczyzna)", "justyna_wg_glos": "Justyna (kobieta)",
-         "jarvis_wg_glos": "Jarvis (mężczyzna)"}
+NAMES = {"gosia": tr("Gosia (woman)", "Gosia (kobieta)"), "darkman": tr("Darkman (man)", "Darkman (mężczyzna)"), "zenski_wg_glos": tr("Female voice 2", "Głos żeński 2"),
+         "meski_wg_glos": tr("Male voice 2", "Głos męski 2"), "mc_speech": tr("MC Speech (man)", "MC Speech (mężczyzna)"), "justyna_wg_glos": tr("Justyna (woman)", "Justyna (kobieta)"),
+         "jarvis_wg_glos": tr("Jarvis (man)", "Jarvis (mężczyzna)")}
 _lock = threading.Lock()
 _now: list[subprocess.Popen] = []
 on_change = None  # called from any thread when speech starts or ends; ask speaking() for the state
@@ -42,13 +44,13 @@ def voices() -> list[tuple[str, str]]:
     """(id, name) of the voices that can be used, the system one last."""
     found = []
     if os.access(PIPER, os.X_OK):
-        for path in glob.glob(os.path.join(VOICES, "pl_*.onnx")):
+        for path in glob.glob(os.path.join(VOICES, LANG + "_*.onnx")):
             stem = os.path.basename(path)[:-5]
             name = stem.split("-")[1] if stem.count("-") == 2 else stem
             found.append((stem, NAMES.get(name, name)))
     order = list(NAMES.values())
     found.sort(key=lambda v: order.index(v[1]) if v[1] in order else len(order))
-    return [*found, (SYSTEM, "Systemowy (mechaniczny)")]
+    return [*found, (SYSTEM, tr("System voice (robotic)", "Systemowy (mechaniczny)"))]
 
 
 def pick(voice: str) -> str:
@@ -78,7 +80,7 @@ def say(text: str, voice: str = "") -> None:
         voice = pick(voice)
         quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
         if voice == SYSTEM:
-            _now.append(subprocess.Popen(["spd-say", "-w", "-l", "pl", "--", text], **quiet))
+            _now.append(subprocess.Popen(["spd-say", "-w", "-l", LANG, "--", text], **quiet))
             threading.Thread(target=_watch, args=(_now[-1],), daemon=True).start()
             return
         model = os.path.join(VOICES, voice + ".onnx")

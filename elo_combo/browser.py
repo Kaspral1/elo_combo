@@ -16,6 +16,7 @@ import time
 
 from PyQt6.QtGui import QImage
 
+from .lang import tr
 from .perception import Element, Observation, _clean, thumb
 
 PROFILE = os.path.expanduser("~/.local/share/elo_combo/browser")
@@ -114,7 +115,7 @@ class Browser:
     def _args(self) -> list[str]:
         exe = binary()
         if not exe:
-            raise BrowserError("Nie znalazłem przeglądarki Brave, Chrome ani Chromium.")
+            raise BrowserError(tr("Brave, Chrome or Chromium was not found.", "Nie znalazłem przeglądarki Brave, Chrome ani Chromium."))
         os.makedirs(PROFILE, mode=0o700, exist_ok=True)
         return [exe, "--user-data-dir=" + PROFILE, "--no-first-run", "--no-default-browser-check", "--password-store=basic",
                 f"--window-size={W},{H}"]
@@ -132,7 +133,8 @@ class Browser:
         if self.alive():
             return
         if self.visible and self.visible.poll() is None:
-            raise BrowserError("Zamknij najpierw okno przeglądarki zadań, które otworzyłeś z menu.")
+            raise BrowserError(tr("First close the task browser window that you opened from the menu.",
+                                  "Zamknij najpierw okno przeglądarki zadań, które otworzyłeś z menu."))
         r1, w1 = os.pipe()
         r2, w2 = os.pipe()
         self.proc = subprocess.Popen(
@@ -217,9 +219,9 @@ class Browser:
             self._send(method, params or {}, "" if root else self._session, q)
             m = q.get(timeout=timeout)
         except OSError:
-            raise BrowserError("przeglądarka zadań się zamknęła")
+            raise BrowserError(tr("the task browser closed", "przeglądarka zadań się zamknęła"))
         except queue.Empty:
-            raise BrowserError(f"przeglądarka zadań nie odpowiada ({method})")
+            raise BrowserError(tr(f"the task browser does not respond ({method})", f"przeglądarka zadań nie odpowiada ({method})"))
         if "error" in m:
             raise BrowserError(m["error"].get("message", "error"))
         return m.get("result", {})

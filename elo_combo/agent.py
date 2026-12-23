@@ -10,6 +10,7 @@ import traceback
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
+from .lang import tr
 from . import access, activity, actuation, browser, capture, history, kwin, macros, perception, phrases, prompt, providers, tasks, usage, workspace
 from .model import ModelError
 from .browser import Browser, BrowserError
@@ -105,7 +106,7 @@ class Agent(QObject):
         """delay: seconds of warning before a scheduled run. resume: an unfinished task to go on with."""
         if self.busy:
             self._steers.put(text)
-            self.message.emit("info", "Dodano do zadania: " + text)
+            self.message.emit("info", tr("Added to the task: ", "Dodano do zadania: ") + text)
             return
         self.target = target
         self._stop.clear()
@@ -221,7 +222,7 @@ class Agent(QObject):
     def paused(self) -> bool:
         return self._pause.is_set()
 
-    def pause(self, on: bool, why: str = "Pauza. Kliknij Dalej, gdy skończysz.") -> None:
+    def pause(self, on: bool, why: str = tr("Paused. Click Continue when you are done.", "Pauza. Kliknij Dalej, gdy skończysz.")) -> None:
         """Hold the next step. The model's process and conversation stay as they are."""
         if on and self.busy:
             self._pause_why = why
@@ -239,7 +240,7 @@ class Agent(QObject):
             while self._pause.is_set() and not self._stop.is_set():
                 time.sleep(0.05)
             log("PAUSE end")
-            self.status.emit("Działam dalej…")
+            self.status.emit(tr("Going on…", "Działam dalej…"))
         if self._stop.is_set():
             raise Stopped()
 
@@ -265,12 +266,12 @@ class Agent(QObject):
         quiet = float(self.config.get("quiet_s", QUIET_S))
         if self._watch and self._watch.idle() < quiet:
             log("HOLD: the user is using the mouse or keyboard")
-            self.status.emit("Czekam, aż skończysz (myszka lub klawiatura)…")
+            self.status.emit(tr("Waiting until you are done (mouse or keyboard)…", "Czekam, aż skończysz (myszka lub klawiatura)…"))
             while self._watch.idle() < quiet:
                 self._check()
                 time.sleep(0.05)
             log("HOLD end")
-            self.status.emit("Działam dalej…")
+            self.status.emit(tr("Going on…", "Działam dalej…"))
         if self._front.get("id"):
             self.target = self._front
         self._focus_target()
@@ -341,7 +342,7 @@ class Agent(QObject):
             if obs:
                 log("PEEK while the user is busy", "img" if obs.image_jpeg else "")
                 return obs
-            self.status.emit("Czekam z patrzeniem, aż zwolnisz okno zadania…")
+            self.status.emit(tr("Waiting to look until you leave the task window…", "Czekam z patrzeniem, aż zwolnisz okno zadania…"))
             for _ in range(20):
                 if self._watch.idle() >= quiet or self._stop.is_set():
                     break
@@ -370,7 +371,8 @@ class Agent(QObject):
             self._watch = activity.Watch(self._on_touch)
         try:
             for left in range(delay, 0, -1):
-                self.status.emit(f"Makro „{macro['name']}” za {left} s (2× Esc anuluje)")
+                self.status.emit(tr(f"Macro “{macro['name']}” in {left} s (Esc twice cancels)",
+                                    f"Makro „{macro['name']}” za {left} s (2× Esc anuluje)"))
                 for _ in range(10):
                     self._check()
                     time.sleep(0.1)
@@ -380,7 +382,7 @@ class Agent(QObject):
             self._entry = history.Entry(instruction, self.WEB, self._start_place())
             if macro is None and resume is None and self._instant(instruction):
                 self._entry.finish("done")
-                self.status.emit("Gotowe bez modelu (%.1f s)" % (time.monotonic() - started))
+                self.status.emit(tr("Done without the model (%.1f s)", "Gotowe bez modelu (%.1f s)") % (time.monotonic() - started))
                 return
             self._rec = {"instruction": instruction, "app": self._start_place(), "web": self.WEB, "steps": [], "said": False,
                          "replies": [], "end": "not finished", "notes": "", "earlier": [], "url": "", "files": []}
@@ -397,10 +399,10 @@ class Agent(QObject):
                 text = self._replay(macro)
                 if text is None:
                     self._rec["end"] = "done"
-                    self.status.emit("Makro „%s” gotowe bez modelu (%.1f s)" % (macro["name"], time.monotonic() - started))
+                    self.status.emit(tr("Macro “%s” done without the model (%.1f s)", "Makro „%s” gotowe bez modelu (%.1f s)") % (macro["name"], time.monotonic() - started))
                     return
             if text is None:
-                self.status.emit("Patrzę na ekran…")
+                self.status.emit(tr("Looking at the screen…", "Patrzę na ekran…"))
                 self._focus_target()
                 obs = self._observe(False)
                 image = perception.jpeg_b64(obs.image_jpeg) if obs.image_jpeg else None
@@ -421,8 +423,8 @@ class Agent(QObject):
                 if steer := self._take_steers():  # said while the message below was being prepared
                     self._add_steer(steer)
                     text = prompt.steer(steer, text)
-                self.status.emit("Myślę dalej, ale nie ruszam myszki…" if self._held() else
-                                 "Myślę…" if turn == 0 else f"Krok {turn + 1}…")
+                self.status.emit(tr("Still thinking, without touching the mouse…", "Myślę dalej, ale nie ruszam myszki…") if self._held() else
+                                 tr("Thinking…", "Myślę…") if turn == 0 else tr(f"Step {turn + 1}…", f"Krok {turn + 1}…"))
                 outcome = self._turn(text, image)
                 self._check()
                 if outcome["done"] and self._steers.empty():
@@ -434,15 +436,17 @@ class Agent(QObject):
                 acted += not outcome["idle"]  # waiting for a slow page does not use up the steps
                 limit = int(self.config.get("max_steps", MAX_STEPS))  # read each time: it can be changed during a task
                 if limit and acted >= limit:
-                    self.message.emit("error", "Zatrzymałem się po %d krokach. Wznów rusza dalej od tego miejsca, a limit "
-                                               "zmienisz w ustawieniach (⚙)." % acted)
+                    self.message.emit("error", tr("Stopped after %d steps. Resume goes on from here, and the limit can be changed in the settings (⚙).",
+                                                  "Zatrzymałem się po %d krokach. Wznów rusza dalej od tego miejsca, a limit "
+                                               "zmienisz w ustawieniach (⚙).") % acted)
                     break
                 if limit and turn + 1 >= limit * 5:
-                    self.message.emit("error", "Przerwałem: za długo czekam na zmianę na ekranie.")
+                    self.message.emit("error", tr("Stopped: waited too long for the screen to change.",
+                                                  "Przerwałem: za długo czekam na zmianę na ekranie."))
                     break
                 fails = fails + 1 if not outcome["ran"] and (outcome["error"] or outcome["format_problems"]) else 0
                 if fails >= MAX_FAILS:  # without a step limit this could go on and use tokens for ever
-                    self.message.emit("error", "Przerwałem: %d razy z rzędu nic się nie udało." % fails)
+                    self.message.emit("error", tr("Stopped: nothing worked %d times in a row.", "Przerwałem: %d razy z rzędu nic się nie udało.") % fails)
                     break
                 # pick up steering instructions
                 steer = self._take_steers()
@@ -459,7 +463,7 @@ class Agent(QObject):
                         text = "\n\n".join(x for x in (self.files.inbox(news=True), prompt.steer(steer, text)) if x)
                     continue
                 notes = self._notes() if compact else ""
-                self.status.emit("Patrzę na ekran…")
+                self.status.emit(tr("Looking at the screen…", "Patrzę na ekran…"))
                 obs = self._observe(outcome["screenshot"])
                 image = perception.jpeg_b64(obs.image_jpeg) if obs.image_jpeg else None
                 if compact:
@@ -487,27 +491,27 @@ class Agent(QObject):
                     image, self._picture = self._picture or image, None
                 if steer:
                     text = "\n\n".join(x for x in (self.files.inbox(news=True), text) if x)
-            self.status.emit(("Gotowe (%.0f s)" if self._rec["end"] == "done" else "Przerwano (%.0f s)") % (time.monotonic() - started))
+            self.status.emit((tr("Done (%.0f s)", "Gotowe (%.0f s)") if self._rec["end"] == "done" else tr("Stopped (%.0f s)", "Przerwano (%.0f s)")) % (time.monotonic() - started))
         except Stopped:
             self._drop_session()  # its process was killed; the record below carries the context over
-            self.status.emit("Zatrzymano")
+            self.status.emit(tr("Stopped", "Zatrzymano"))
         except Declined:
             if self._rec:
                 self._rec["end"] = "declined by the user"
-            self.status.emit("Anulowano")
+            self.status.emit(tr("Cancelled", "Anulowano"))
         except (ModelError, BrowserError) as e:
             if self._stop.is_set():  # stopping kills the model process, which looks like a failure
-                self.status.emit("Zatrzymano")
+                self.status.emit(tr("Stopped", "Zatrzymano"))
                 return
             self._entry.add("error", str(e))
             self.message.emit("error", str(e))
-            self.status.emit("Błąd")
+            self.status.emit(tr("Error", "Błąd"))
         except Exception as e:  # keep the app alive
             traceback.print_exc()
             log("ERROR", e)
             self._entry.add("error", f"{type(e).__name__}: {e}")
             self.message.emit("error", f"{type(e).__name__}: {e}")
-            self.status.emit("Błąd")
+            self.status.emit(tr("Error", "Błąd"))
         finally:
             if self._watch:
                 self._watch.stop()
@@ -552,13 +556,13 @@ class Agent(QObject):
             return None
         try:
             if v == "history":
-                self.status.emit("Szukam w historii…")
+                self.status.emit(tr("Searching the history…", "Szukam w historii…"))
                 found = history.for_model(" ".join(a), self._entry.path)
             elif v == "files":
-                self.status.emit("Szukam w swoich plikach…")
+                self.status.emit(tr("Searching my files…", "Szukam w swoich plikach…"))
                 found = ws.files(" ".join(a))
             elif v == "read":
-                self.status.emit("Czytam plik " + a[0])
+                self.status.emit(tr("Reading the file ", "Czytam plik ") + a[0])
                 if ws.is_image(a[0]):
                     data, size = perception.file_image(ws.image(a[0]))
                     self._picture = perception.jpeg_b64(data)
@@ -566,7 +570,7 @@ class Agent(QObject):
                 else:
                     found = ws.read(a[0], int(a[1]) if len(a) > 1 and a[1].isdigit() else 1)
             else:
-                self.status.emit("Uruchamiam skrypt " + a[0])
+                self.status.emit(tr("Running the script ", "Uruchamiam skrypt ") + a[0])
                 out = a[a.index(">") + 1] if ">" in a[:-1] else ""
                 found = ws.run(a[0], a[1:a.index(">")] if ">" in a else a[1:], out, self._stop.is_set)
                 if out and "bytes saved in" in found.split("\n")[0]:
@@ -579,7 +583,7 @@ class Agent(QObject):
     def _wrote(self, name: str, verb: str, n: int) -> None:
         self._entry.add("step", f"{verb} {name}" + (f" ({n} characters)" if n else ""))
         self._rec["files"] = [*[f for f in self._rec["files"] if f != name], name][-30:]
-        self.message.emit("info", "Zapisałem plik " + name)
+        self.message.emit("info", tr("Saved the file ", "Zapisałem plik ") + name)
 
     # ---- saving tokens ----
     def _brief(self, obs) -> str:
@@ -600,7 +604,7 @@ class Agent(QObject):
 
     def _notes(self) -> str:
         """Ask for notes before the conversation is dropped. Without them the step list has to do."""
-        self.status.emit("Skracam rozmowę…")
+        self.status.emit(tr("Shortening the conversation…", "Skracam rozmowę…"))
         try:
             out = "".join(self._session().send(prompt.NOTES))
         except ModelError as e:
@@ -660,8 +664,9 @@ class Agent(QObject):
                 time.sleep(min(0.1, left))
             if left <= 0 or self._ended_by_user():
                 break
-            self.status.emit(("To potrwa, więc sprawdzę najpóźniej za %s" if self._long is not None else
-                              "Czekam na zmianę na ekranie, sprawdzę najpóźniej za %s") % _span(left))
+            self.status.emit((tr("This will take a while, so I will look in %s at the latest", "To potrwa, więc sprawdzę najpóźniej za %s") if self._long is not None else
+                              tr("Waiting for the screen to change, I will look in %s at the latest",
+                                 "Czekam na zmianę na ekranie, sprawdzę najpóźniej za %s")) % _span(left))
             now = self._snapshot()
             if not self._in_front():
                 away += 1
@@ -691,14 +696,14 @@ class Agent(QObject):
     def _ask_user(self, question: str, kind: str) -> str:
         self._answer_ev.clear()
         self._answer = "no"
-        self.status.emit("Czekam na Twoją decyzję")
+        self.status.emit(tr("Waiting for your decision", "Czekam na Twoją decyzję"))
         self.ask.emit(question, kind)
         if not self._answer_ev.wait(300 if self._unattended else None):
             self.ask_closed.emit()
-            self.message.emit("error", "Nikt nie odpowiedział przez 5 minut, więc pominąłem: " + question)
+            self.message.emit("error", tr("Nobody answered for 5 minutes, so I skipped: ", "Nikt nie odpowiedział przez 5 minut, więc pominąłem: ") + question)
         if self._entry:
             self._entry.add("confirm", question)
-            self._entry.add("answer", {"no": "nie", "yes": "tak", "once": "tym razem", "always": "zawsze"}[self._answer])
+            self._entry.add("answer", {"no": tr("no", "nie"), "yes": tr("yes", "tak"), "once": tr("this time", "tym razem"), "always": tr("always", "zawsze")}[self._answer])
         self._check()
         return self._answer
 
@@ -713,7 +718,7 @@ class Agent(QObject):
         if d == "ask":
             name = access.label(cls)
             keep = access.can_remember(cls)
-            a = self._ask_user(f"Czy elo_combo może widzieć i obsługiwać aplikację „{name}”?",
+            a = self._ask_user(tr(f"May elo_combo see and operate the app “{name}”?", f"Czy elo_combo może widzieć i obsługiwać aplikację „{name}”?"),
                                "access" if keep else "access_once")
             log("ACCESS", cls, a)
             if keep:
@@ -872,7 +877,7 @@ class Agent(QObject):
                 failed = True
                 out["error"] = f"`{cmd.raw[:80]}`: {e}"
                 log("FAIL", out["error"])
-                self.message.emit("info", "Nie wyszło: " + cmd.raw[:80])
+                self.message.emit("info", tr("Did not work: ", "Nie wyszło: ") + cmd.raw[:80])
 
         for delta in self._session().send(text, image_b64):
             self._check()
@@ -991,7 +996,7 @@ class Agent(QObject):
             raise
         except Exception as e:
             log("MACRO FAIL", e)
-            self.message.emit("info", "Makro utknęło, kończy je model.")
+            self.message.emit("info", tr("The macro got stuck, the model will finish it.", "Makro utknęło, kończy je model."))
             return prompt.after_macro(macro["instruction"], self._observe(False).text, ran, str(e))
         finally:
             self._replaying = False
@@ -1268,8 +1273,8 @@ def _describe(c: Command, obs) -> str:
     if v in ("click", "set", "move") and a and a[0].startswith("#") and obs:
         el = obs.elements.get(int(a[0][1:]))
         if el:
-            verb = {"click": "Klikam", "set": "Wpisuję w", "move": "Najeżdżam na"}[v]
-            return f"{verb} „{el.name[:40] or el.role}”"
-    return {"click": "Klikam", "type": "Piszę…", "key": "Naciskam " + " ".join(a),
-            "open": f"Otwieram {a[0] if a else ''}", "scroll": "Przewijam", "drag": "Przeciągam",
-            "set": "Wpisuję", "move": "Przesuwam kursor"}.get(v, v)
+            verb = {"click": tr("Clicking", "Klikam"), "set": tr("Typing in", "Wpisuję w"), "move": tr("Hovering over", "Najeżdżam na")}[v]
+            return tr(f"{verb} “{el.name[:40] or el.role}”", f"{verb} „{el.name[:40] or el.role}”")
+    return {"click": tr("Clicking", "Klikam"), "type": tr("Typing…", "Piszę…"), "key": tr("Pressing ", "Naciskam ") + " ".join(a),
+            "open": tr(f"Opening {a[0] if a else ''}", f"Otwieram {a[0] if a else ''}"), "scroll": tr("Scrolling", "Przewijam"), "drag": tr("Dragging", "Przeciągam"),
+            "set": tr("Typing", "Wpisuję"), "move": tr("Moving the pointer", "Przesuwam kursor")}.get(v, v)

@@ -15,6 +15,7 @@ from PyQt6.QtDBus import QDBusConnection
 from PyQt6.QtGui import QAction, QIcon
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
+from .lang import tr
 from . import a11y, access, actuation, capture, ctrl_tap, desktop, dictation, history, kwin, macros, notes, phrases, providers, schedule, speech, workspace
 from .agent import Agent, WebAgent
 from .desktop import ACTION_ID, COMPONENT, PAUSE_ID, VOICE_ID
@@ -28,7 +29,7 @@ DEFAULTS = {"model": "sonnet", "effort": "low", "custom_instructions": "", "shor
             "check_s": 2, "max_steps": 80, "bar_pos": None, "screenshots": "auto", "shot_width": 1120, "commands": [], "speak": False, "voice": "", "claude_shortcut": "Ctrl+Alt+M",
             "pause_on_input": True, "quiet_s": 3, "pause_shortcut": "Ctrl+Alt+P", "dictation_mode": "record",
             "transcribe_command": "handy --transcribe-file", "dictation_command": "handy --toggle-transcription",
-            "dictation_cancel": "handy --cancel", "dictation_silence_s": 120, "dictation_max_s": 600, "files_dir": ""}
+            "dictation_cancel": "handy --cancel", "dictation_silence_s": 120, "dictation_max_s": 600, "files_dir": "", "language": "auto"}
 
 
 SEAL = os.path.expanduser("~/.local/share/elo_combo/access.json")  # permissions as last set by the user in the app
@@ -60,7 +61,8 @@ def load_config() -> dict:
     except (OSError, ValueError):
         kept = access.narrowed(cfg["access"], {})
     if kept != cfg["access"]:
-        load_notes.append("Ktoś dopisał uprawnienia w pliku ustawień, więc ich nie przyjąłem. Nadasz je w ustawieniach: Dostęp do aplikacji.")
+        load_notes.append(tr("Permissions were added in the settings file, so they were not accepted. Grant them in the settings: App access.",
+                             "Ktoś dopisał uprawnienia w pliku ustawień, więc ich nie przyjąłem. Nadasz je w ustawieniach: Dostęp do aplikacji."))
         cfg["access"] = kept
     if cfg["model"] == "opus":  # older configs: this alias meant Opus 5.5
         cfg["model"] = "claude-opus-5-5"
@@ -141,7 +143,7 @@ class Main(QObject):
     def _wire(self) -> None:
         b = self.bar
         for a in (self.agent, self.web):
-            pre = "W tle: " if a.WEB else ""
+            pre = tr("In background: ", "W tle: ") if a.WEB else ""
             a.status.connect(lambda t, pre=pre: b.set_status(pre + t))
             a.message.connect(b.show_message)
             a.message.connect(self._on_message)
@@ -180,24 +182,27 @@ class Main(QObject):
         self.tray = QSystemTrayIcon(QIcon.fromTheme("input-mouse", QIcon.fromTheme("preferences-desktop-mouse")))
         self.tray.setToolTip(f"elo_combo ({self.cfg['shortcut']})")
         m = QMenu()
-        for label, fn in (("Pokaż pasek", self.toggle), ("Pauza / dalej", self.toggle_pause), ("Zatrzymaj zadanie", self.stop_all),
-                          ("Nowa rozmowa", self._new_conversation), ("Historia rozmów", self.open_history), ("Pliki agenta", self.open_files), ("Notatki", self.open_notes), ("Makra", self._list_macros), ("Przeglądarka zadań: pokaż i zaloguj", self._show_browser),
-                          ("Ustawienia", self.open_settings), ("Uprawnienia agenta", lambda: self.open_settings(1)),
-                          ("Zakończ", self.app.quit)):
+        for label, fn in ((tr("Show the bar", "Pokaż pasek"), self.toggle), (tr("Pause / continue", "Pauza / dalej"), self.toggle_pause), (tr("Stop the task", "Zatrzymaj zadanie"), self.stop_all),
+                          (tr("New conversation", "Nowa rozmowa"), self._new_conversation), (tr("History", "Historia rozmów"), self.open_history), (tr("Agent's files", "Pliki agenta"), self.open_files), (tr("Notes",
+                                                                                                                                                   "Notatki"), self.open_notes), (tr("Macros",
+                                                                                                                                                                                 "Makra"), self._list_macros), (tr("Task browser: show and sign in",
+                                                                                                                                                                                                               "Przeglądarka zadań: pokaż i zaloguj"), self._show_browser),
+                          (tr("Settings", "Ustawienia"), self.open_settings), (tr("Agent's permissions", "Uprawnienia agenta"), lambda: self.open_settings(1)),
+                          (tr("Quit", "Zakończ"), self.app.quit)):
             act = QAction(label, m)
             act.triggered.connect(fn)
             m.addAction(act)
-        self.full_act = QAction("Pełny dostęp do aplikacji", m)
+        self.full_act = QAction(tr("Full access to apps", "Pełny dostęp do aplikacji"), m)
         self.full_act.setCheckable(True)
         self.full_act.setChecked(self.cfg["access"]["mode"] == "full")
         self.full_act.triggered.connect(self._set_full)
         m.insertAction(m.actions()[-1], self.full_act)
-        self.input_act = QAction("Wstrzymuj, gdy ruszam myszką lub piszę", m)
+        self.input_act = QAction(tr("Pause when I move the mouse or type", "Wstrzymuj, gdy ruszam myszką lub piszę"), m)
         self.input_act.setCheckable(True)
         self.input_act.setChecked(bool(self.cfg["pause_on_input"]))
         self.input_act.triggered.connect(self._set_pause_on_input)
         m.insertAction(m.actions()[-1], self.input_act)
-        self.speak_act = QAction("Czytaj odpowiedzi na głos", m)
+        self.speak_act = QAction(tr("Read replies aloud", "Czytaj odpowiedzi na głos"), m)
         self.speak_act.setCheckable(True)
         self.speak_act.setChecked(bool(self.cfg["speak"]))
         self.speak_act.triggered.connect(self._set_speak)
@@ -332,7 +337,7 @@ class Main(QObject):
         self._bg(speech.stop)  # the microphone would hear it
         for a in (self.agent, self.web):
             if a.busy and not a.paused:
-                a.pause(True, "Słucham Cię, zadanie czeka…")
+                a.pause(True, tr("Listening, the task is waiting…", "Słucham Cię, zadanie czeka…"))
                 self._voice_held.append(a)
         if self._voice_held:
             self.bar.set_paused(True)
@@ -356,11 +361,11 @@ class Main(QObject):
 
         def work():
             if not kwin.activate_top("com.anthropic.claude"):
-                self._info_sig.emit("error", "Nie widzę otwartego okna Claude.")
+                self._info_sig.emit("error", tr("No open Claude window was found.", "Nie widzę otwartego okna Claude."))
                 return self._claude_sig.emit()
             time.sleep(0.15)
             if not ctrl_tap.released():
-                self._info_sig.emit("error", "Puść klawisze skrótu i spróbuj jeszcze raz.")
+                self._info_sig.emit("error", tr("Release the shortcut keys and try again.", "Puść klawisze skrótu i spróbuj jeszcze raz."))
                 return self._claude_sig.emit()
             if ((kwin.state().get("active") or {}).get("cls") or "").lower().startswith("com.anthropic.claude"):
                 actuation.press("ctrl+d")
@@ -407,7 +412,8 @@ class Main(QObject):
         if not actuation.agent_just_acted():
             return True
         vlog("permission change ignored: it came together with the agent's own input")
-        self.bar.show_message("error", "W tej samej chwili klikał agent, więc nie zmieniłem uprawnień. Kliknij jeszcze raz.")
+        self.bar.show_message("error", tr("The agent clicked at the same moment, so the permissions were not changed. Click again.",
+                                          "W tej samej chwili klikał agent, więc nie zmieniłem uprawnień. Kliknij jeszcze raz."))
         return False
 
     def _asked_app(self, cls: str) -> None:
@@ -436,7 +442,8 @@ class Main(QObject):
 
     def _show_browser(self) -> None:
         if self.web.busy:
-            return self.bar.show_message("error", "Przeglądarka zadań właśnie pracuje. Zatrzymaj zadanie albo poczekaj.")
+            return self.bar.show_message("error", tr("The task browser is working now. Stop the task or wait.",
+                                                     "Przeglądarka zadań właśnie pracuje. Zatrzymaj zadanie albo poczekaj."))
         self._bg(self.web.browser.show)
 
     # ---- schedule ----
@@ -453,7 +460,8 @@ class Main(QObject):
             m = macros.get(s["macro"])
             if m is None:
                 schedule.mark(s["id"], now)
-                self.bar.show_message("error", f"Harmonogram: nie ma już makra „{s['macro']}”.")
+                self.bar.show_message("error", tr(f"Schedule: there is no macro “{s['macro']}” any more.",
+                                                  f"Harmonogram: nie ma już makra „{s['macro']}”."))
                 self._on_message("error", "")
                 continue
             a = self.web if m.get("web") else self.agent
@@ -461,7 +469,7 @@ class Main(QObject):
                 continue  # try again until it is more than 30 minutes late
             schedule.mark(s["id"], now)
             vlog("schedule: running %r" % m["name"])
-            self.bar.add_history("user", f"(harmonogram) {m['name']}")
+            self.bar.add_history("user", tr(f"(schedule) {m['name']}", f"(harmonogram) {m['name']}"))
             a.submit(m["instruction"], None, m, delay=10)
             if not self.bar.isVisible():
                 self._return_bar()
@@ -474,16 +482,17 @@ class Main(QObject):
         if what == "schedule_del":
             left = [s for s in items if phrases.fold(s["macro"]) != phrases.fold(name)]
             schedule.store(left)
-            return say("say", f"Makro „{name}” nie będzie już uruchamiane o stałej porze." if len(left) < len(items)
-                       else f"Makra „{name}” nie ma w harmonogramie.")
+            return say("say", tr(f"Macro “{name}” will no longer run at a set time.", f"Makro „{name}” nie będzie już uruchamiane o stałej porze.") if len(left) < len(items)
+                       else tr(f"Macro “{name}” is not in the schedule.", f"Makra „{name}” nie ma w harmonogramie."))
         m = macros.get(name)
         if m is None:
-            return say("error", f"Nie ma makra „{name}”. Najpierw wykonaj zadanie i powiedz: zapisz makro {name or 'nazwa'}.")
+            return say("error", tr(f"There is no macro “{name}”. Do the task first, then say: save macro {name or 'name'}.",
+                                   f"Nie ma makra „{name}”. Najpierw wykonaj zadanie i powiedz: zapisz makro {name or 'nazwa'}."))
         if not at:
-            return say("error", "Podaj godzinę, na przykład: codziennie o 8:00.")
+            return say("error", tr("Give a time, for example: every day at 8:00.", "Podaj godzinę, na przykład: codziennie o 8:00."))
         s = schedule.new(m["name"], at, list(days))
         schedule.store([*items, s])
-        say("say", "Dodałem do harmonogramu: " + schedule.describe(s) + ".")
+        say("say", tr("Added to the schedule: ", "Dodałem do harmonogramu: ") + schedule.describe(s) + ".")
 
     @staticmethod
     def _bg(fn) -> None:
@@ -498,13 +507,14 @@ class Main(QObject):
     # ---- requests: notes and macros here, the rest goes to the agent ----
     def _on_submitted(self, text: str) -> None:
         if self.agent.busy or self.web.busy:
-            f = phrases.fold(text)
-            if (self.agent.waiting or self.web.waiting) and f in ("gotowe", "juz gotowe", "juz", "juz jest", "juz jest gotowe"):
+            f = phrases.bare(text)
+            if (self.agent.waiting or self.web.waiting) and f in ("gotowe", "juz gotowe", "juz", "juz jest", "juz jest gotowe",
+                                                                 "ready", "ready now", "done", "it's ready", "it is ready"):
                 return self._end_wait()
-            if f in ("pauza", "spauzuj", "zrob pauze", "wstrzymaj", "wstrzymaj sie", "poczekaj", "zaczekaj", "pause"):
+            if f in ("pauza", "spauzuj", "zrob pauze", "wstrzymaj", "wstrzymaj sie", "poczekaj", "zaczekaj", "pause", "pause task", "wait", "hold on"):
                 return self.toggle_pause(True)
             if (self.agent.paused or self.web.paused) and \
-                    f in ("dalej", "dzialaj dalej", "odpauzuj", "koniec pauzy", "wznow", "kontynuuj", "resume"):
+                    f in ("dalej", "dzialaj dalej", "odpauzuj", "koniec pauzy", "wznow", "kontynuuj", "resume", "continue", "go on", "carry on"):
                 return self.toggle_pause(False)
         own = next((c["do"] for c in self.cfg["commands"] if phrases.fold(c["say"]) == phrases.fold(text)), None)
         if own:
@@ -532,10 +542,11 @@ class Main(QObject):
                 (self.web if self.bar.web_btn.isChecked() else self.agent).submit(text, self.target)
         elif r[0] == "check":
             self.bar.set_check(r[1])
-            self.bar.show_message("say", "Sprawdzam ekran co: " + self.bar.check_label.text() + ".")
+            self.bar.show_message("say", tr("Longest wait between looks at the screen: ", "Sprawdzam ekran co: ") + self.bar.check_label.text() + ".")
         elif r[0] == "access_revoke":
             self._set_full(False)
-            self.bar.show_message("say", "Odwołałem pełny dostęp. Będę pytać o każdą aplikację.")
+            self.bar.show_message("say", tr("Full access is off. You will be asked about every app.",
+                                            "Odwołałem pełny dostęp. Będę pytać o każdą aplikację."))
         elif r[0].startswith("schedule_"):
             self._schedule(*r)
         elif r[0].startswith("note_"):
@@ -548,32 +559,36 @@ class Main(QObject):
         if what == "macro_list":
             return self._list_macros()
         if what == "macro_delete":
-            return say("say", f"Usunąłem makro „{name}”." if macros.delete(name) else f"Nie ma makra „{name}”.")
+            return say("say", tr(f"Deleted the macro “{name}”.", f"Usunąłem makro „{name}”.") if macros.delete(name) else tr(f"There is no macro “{name}”.", f"Nie ma makra „{name}”."))
         if what == "macro_save":
             if self.agent.busy:
-                return say("error", "Zadanie jeszcze trwa. Zapisz makro, gdy się skończy.")
+                return say("error", tr("The task is still running. Save the macro when it ends.",
+                                       "Zadanie jeszcze trwa. Zapisz makro, gdy się skończy."))
             if not name:
-                return say("error", "Podaj nazwę, na przykład: zapisz makro poranna poczta.")
+                return say("error", tr("Give a name, for example: save macro morning mail.", "Podaj nazwę, na przykład: zapisz makro poranna poczta."))
             if not self._last_done:
-                return say("error", "Nie ma jeszcze ukończonego zadania do zapisania.")
+                return say("error", tr("There is no finished task to save yet.", "Nie ma jeszcze ukończonego zadania do zapisania."))
             m = macros.save(name, self._last_done)
-            how = ("Powtórzę zapisane kroki bez modelu." if m["mode"] == "steps" else
-                   "To zadanie kończy się odpowiedzią, więc za każdym razem wykona je model.")
-            return say("say", f"Zapisałem makro „{name}”: {m['instruction'][:120]}\n{how} Uruchomisz je, mówiąc: {name}.")
+            how = (tr("The recorded steps will be repeated without the model.", "Powtórzę zapisane kroki bez modelu.") if m["mode"] == "steps" else
+                   tr("This task ends with an answer, so the model will do it each time.",
+                      "To zadanie kończy się odpowiedzią, więc za każdym razem wykona je model."))
+            return say("say", tr(f"Saved the macro “{name}”: {m['instruction'][:120]}\n{how} To run it, say: {name}.",
+                                 f"Zapisałem makro „{name}”: {m['instruction'][:120]}\n{how} Uruchomisz je, mówiąc: {name}."))
         m = macros.get(name)
         if not m:
-            return say("error", f"Nie ma makra „{name}”.")
+            return say("error", tr(f"There is no macro “{name}”.", f"Nie ma makra „{name}”."))
         a = self.web if m.get("web") else self.agent
         if a.busy:
-            return say("error", "Inne zadanie jeszcze trwa.")
+            return say("error", tr("Another task is still running.", "Inne zadanie jeszcze trwa."))
         a.submit(m["instruction"], self.target, m)
 
     def _list_macros(self) -> None:
         all_ = macros.load_all()
         if not self.bar.isVisible():
             self._show_bar()
-        self.bar.show_message("say", "Makra:\n" + "\n".join(f"• {m['name']}: {m['instruction'][:80]}" for m in all_) if all_
-                              else "Nie masz jeszcze makr. Po udanym zadaniu powiedz: zapisz makro i nazwę.")
+        self.bar.show_message("say", tr("Macros:\n", "Makra:\n") + "\n".join(f"• {m['name']}: {m['instruction'][:80]}" for m in all_) if all_
+                              else tr("You have no macros yet. After a task that went well, say: save macro and a name.",
+                                      "Nie masz jeszcze makr. Po udanym zadaniu powiedz: zapisz makro i nazwę."))
 
     def open_history(self) -> None:
         if self.history is None:
@@ -603,25 +618,26 @@ class Main(QObject):
             try:
                 if kind == "note_text":
                     notes.save(arg, app=app)
-                    msg = "Zapisałem notatkę: " + arg[:120]
+                    msg = tr("Saved the note: ", "Zapisałem notatkę: ") + arg[:120]
                 elif kind == "note_screen":
                     time.sleep(0.35)
                     notes.save(arg, notes.screenshot(), app)
-                    msg = "Zapisałem zrzut ekranu" + (f": {arg[:120]}" if arg else ".")
+                    msg = tr("Saved the screenshot", "Zapisałem zrzut ekranu") + (f": {arg[:120]}" if arg else ".")
                 elif kind == "note_copy":
                     latest = next(iter(notes.load_all()), None)
                     if not latest:
-                        raise notes.NoteError("Nie masz jeszcze notatek.")
+                        raise notes.NoteError(tr("You have no notes yet.", "Nie masz jeszcze notatek."))
                     notes.copy(latest)
-                    msg = "Skopiowałem ostatnią notatkę."
+                    msg = tr("Copied the last note.", "Skopiowałem ostatnią notatkę.")
                 else:
                     text, img = notes.from_clipboard(kind == "note_selection")
                     notes.save(text, img, app)
-                    msg = "Zapisałem notatkę: " + (text[:120] or "obraz ze schowka")
+                    msg = tr("Saved the note: ", "Zapisałem notatkę: ") + (text[:120] or tr("picture from the clipboard", "obraz ze schowka"))
                 self._note_sig.emit("say", msg)
             except Exception as e:
                 vlog("note failed: %r" % e)
-                self._note_sig.emit("error", str(e) if isinstance(e, notes.NoteError) else f"Nie zapisałem notatki: {e}")
+                self._note_sig.emit("error", str(e) if isinstance(e, notes.NoteError) else tr(f"The note was not saved: {e}",
+                                                                                              f"Nie zapisałem notatki: {e}"))
         threading.Thread(target=work, daemon=True).start()
 
     def _note_done(self, kind: str, msg: str) -> None:
@@ -799,8 +815,10 @@ class Main(QObject):
         self._rec_timer.stop()
         vlog("recording ended by itself after %.0fs, silent for %.0fs, speech=%s, recorder exit=%s"
              % (length, silent, spoke, rec.poll()))
-        why = "Mikrofon przestał nagrywać." if rec.poll() is not None else "Wyłączyłem mikrofon, bo była cisza." \
-            if quiet_left <= 0 else "Wyłączyłem mikrofon, bo to najdłuższe możliwe nagranie."
+        why = tr("The microphone stopped recording.", "Mikrofon przestał nagrywać.") if rec.poll() is not None else tr("The microphone was turned off after a silence.",
+                                                                              "Wyłączyłem mikrofon, bo była cisza.") \
+            if quiet_left <= 0 else tr("The microphone was turned off: this is the longest recording allowed.",
+                                       "Wyłączyłem mikrofon, bo to najdłuższe możliwe nagranie.")
         if spoke:
             self.bar.hold_voice(why)  # the text stays in the bar: nobody may be there to see it sent
             self._voice_record()
@@ -839,8 +857,9 @@ class Main(QObject):
         if text:
             self._db_text_sig.emit(text)
         else:
-            self._voice_fail_sig.emit("Nic nie usłyszałem." if heard is not None else
-                                      "Handy nie przepisał nagrania mimo trzech prób. Powiedz to jeszcze raz.")
+            self._voice_fail_sig.emit(tr("Nothing was heard.", "Nic nie usłyszałem.") if heard is not None else
+                                      tr("Handy did not transcribe the recording in three attempts. Please say it again.",
+                                         "Handy nie przepisał nagrania mimo trzech prób. Powiedz to jeszcze raz."))
 
     def _cancel_recording(self) -> None:
         rec, self._rec = getattr(self, "_rec", None), None
@@ -979,7 +998,7 @@ class Main(QObject):
         self._offer_resume()
         if self.history is not None and self.history.isVisible():
             self.history.reload()
-        self.tray.setToolTip("elo_combo: pracuję…" if busy else f"elo_combo ({self.cfg['shortcut']})")
+        self.tray.setToolTip(tr("elo_combo: working…", "elo_combo: pracuję…") if busy else f"elo_combo ({self.cfg['shortcut']})")
         if self._unseen and not self.bar.isVisible() and (not busy or agent.WEB):
             self._return_bar()
 
@@ -1042,11 +1061,12 @@ def main(argv: list[str]) -> int:
     app.setQuitOnLastWindowClosed(False)
     holder: dict = {}
     if not kwin.register_service(lambda n: holder["main"].command(n)):
-        print("elo_combo już działa.", file=sys.stderr)
+        print(tr("elo_combo is already running.", "elo_combo już działa."), file=sys.stderr)
         send_command("show")
         return 0
     if not kwin.quit_old():
-        print("Działa jeszcze stara wersja (hyperglide-linux). Zamknij ją i spróbuj ponownie.", file=sys.stderr)
+        print(tr("The old version (hyperglide-linux) is still running. Close it and try again.",
+                 "Działa jeszcze stara wersja (hyperglide-linux). Zamknij ją i spróbuj ponownie."), file=sys.stderr)
         return 1
     main_obj = Main(app)
     holder["main"] = main_obj

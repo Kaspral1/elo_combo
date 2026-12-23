@@ -7,6 +7,7 @@ import subprocess
 import time
 import webbrowser
 
+from .lang import tr
 from . import a11y, keys, kwin
 
 TERMINALS = ("konsole", "yakuake", "kitty", "alacritty", "gnome-terminal", "wezterm", "foot", "xterm",
@@ -43,7 +44,7 @@ def _ydo(*args: str) -> None:
 def setup_pointer() -> str:
     """Make the ydotool virtual mouse move 1:1 (flat profile, no acceleration). Returns a problem or ''."""
     if not shutil.which("ydotool"):
-        return "Brak ydotool (sudo apt install ydotool)."
+        return tr("ydotool is missing (sudo apt install ydotool).", "Brak ydotool (sudo apt install ydotool).")
     if subprocess.run(["pgrep", "-x", "ydotoold"], capture_output=True).returncode != 0:
         subprocess.run(["systemctl", "--user", "start", "ydotool"], capture_output=True)
         time.sleep(0.5)
@@ -59,7 +60,8 @@ def setup_pointer() -> str:
             subprocess.run(["busctl", "--user", "set-property", "org.kde.KWin", p, "org.kde.KWin.InputDevice",
                             "pointerAcceleration", "d", "0"], capture_output=True)
             return ""
-    return "Nie znalazłem wirtualnej myszy ydotoold (czy usługa ydotool działa?)."
+    return tr("The virtual mouse of ydotoold was not found (is the ydotool service running?).",
+              "Nie znalazłem wirtualnej myszy ydotoold (czy usługa ydotool działa?).")
 
 
 def move_to(x: int, y: int) -> None:

@@ -12,6 +12,7 @@ import subprocess
 import time
 import zipfile
 
+from .lang import tr
 from .phrases import fold
 
 FOLDERS = {"wiedza": "how sites and apps behave, what worked", "skrypty": "reusable scripts",
@@ -25,7 +26,20 @@ RUN_S = 60
 TEXT = (".md", ".txt", ".csv", ".tsv", ".json", ".py", ".sh", ".html", ".xml", ".log", ".yaml", ".yml", ".srt")
 DOCS = (".pdf", ".docx", ".odt", ".ods", ".pptx", ".xlsx")
 IMAGES = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
-ABOUT = """# Folder agenta elo_combo
+ABOUT_NAMES = ("README.md", "CZYTAJ.md")
+ABOUT = tr("""# The elo_combo agent's folder
+
+The agent keeps files here that are useful after a task has ended.
+
+- `dla-agenta` (for the agent): a place for your files; the agent sees what is here and only reads it
+- `dokumenty` (documents): finished results for you, for example research
+- `zadania` (tasks): data and working files, one folder for each task
+- `skrypty` (scripts): scripts that the agent can use again
+- `wiedza` (knowledge): what the agent has learned about sites and programs; added to matching tasks
+
+You can read, correct and move everything.
+The agent deletes nothing here. Older versions of changed files are in the hidden folder `.wersje`.
+""", """# Folder agenta elo_combo
 
 Tu agent zostawia pliki, które przydają się po zakończeniu zadania.
 
@@ -37,7 +51,7 @@ Tu agent zostawia pliki, które przydają się po zakończeniu zadania.
 
 Możesz wszystko czytać, poprawiać i przenosić.
 Agent niczego stąd nie usuwa. Poprzednie wersje zmienionych plików są w ukrytym folderze `.wersje`.
-"""
+""")
 
 
 class FileError(RuntimeError):
@@ -63,9 +77,8 @@ def prepare(cfg: dict) -> None:
     base = root(cfg)
     for d in (INBOX, *FOLDERS):
         os.makedirs(os.path.join(base, d), exist_ok=True)
-    about = os.path.join(base, "CZYTAJ.md")
-    if not os.path.exists(about):
-        with open(about, "w") as f:
+    if not any(os.path.exists(os.path.join(base, n)) for n in ABOUT_NAMES):
+        with open(os.path.join(base, tr("README.md", "CZYTAJ.md")), "w") as f:
             f.write(ABOUT)
 
 
@@ -200,7 +213,7 @@ class Workspace:
             subs[:] = [s for s in subs if not s.startswith(".")]
             for n in names:
                 p = os.path.join(d, n)
-                if n.startswith(".") or os.path.islink(p) or d == self.root and n == "CZYTAJ.md":
+                if n.startswith(".") or os.path.islink(p) or d == self.root and n in ABOUT_NAMES:
                     continue
                 try:
                     st = os.stat(p)

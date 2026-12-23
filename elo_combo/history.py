@@ -11,12 +11,13 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
                              QTextBrowser, QVBoxLayout, QWidget)
 
+from .lang import tr
 from .phrases import fold
 
 DIR = os.path.expanduser("~/.local/share/elo_combo/history")
-ENDS = {"done": "gotowe", "not finished": "niedokończone", "declined by the user": "anulowane"}
-LOOK = {"user": ("Ty", "#d9661f"), "say": ("elo_combo", "#2e9e4f"), "error": ("Błąd", "#d64545"),
-        "confirm": ("Pytanie", "#b58900"), "answer": ("Twoja odpowiedź", "#d9661f"), "step": ("Krok", "#888888")}
+ENDS = {"done": tr("done", "gotowe"), "not finished": tr("unfinished", "niedokończone"), "declined by the user": tr("cancelled", "anulowane")}
+LOOK = {"user": (tr("You", "Ty"), "#d9661f"), "say": ("elo_combo", "#2e9e4f"), "error": (tr("Error", "Błąd"), "#d64545"),
+        "confirm": (tr("Question", "Pytanie"), "#b58900"), "answer": (tr("Your answer", "Twoja odpowiedź"), "#d9661f"), "step": (tr("Step", "Krok"), "#888888")}
 
 
 class Entry:
@@ -121,14 +122,14 @@ def for_model(query: str, skip: str = "") -> str:
 class HistoryWindow(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Historia elo_combo")
+        self.setWindowTitle(tr("elo_combo history", "Historia elo_combo"))
         self.resize(940, 620)
         self.items: list[dict] = []
         self.current: dict | None = None
         root = QHBoxLayout(self)
         left, right = QVBoxLayout(), QVBoxLayout()
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Szukaj w historii")
+        self.search.setPlaceholderText(tr("Search the history", "Szukaj w historii"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._fill)
         self.list = QListWidget()
@@ -139,10 +140,10 @@ class HistoryWindow(QWidget):
         self.info = QLabel()
         self.text = QTextBrowser()
         row = QHBoxLayout()
-        self.steps = QPushButton("Pokaż kroki")
+        self.steps = QPushButton(tr("Show steps", "Pokaż kroki"))
         self.steps.setCheckable(True)
         self.steps.toggled.connect(lambda _: self._show(self.list.currentItem()))
-        copy, trash = QPushButton("Kopiuj"), QPushButton("Przenieś do kosza")
+        copy, trash = QPushButton(tr("Copy", "Kopiuj")), QPushButton(tr("Move to trash", "Przenieś do kosza"))
         copy.clicked.connect(self._copy)
         trash.clicked.connect(self._trash)
         self.buttons = [self.steps, copy, trash]
@@ -185,11 +186,11 @@ class HistoryWindow(QWidget):
         for b in self.buttons:
             b.setEnabled(bool(d))
         if not d:
-            self.info.setText("Nic nie znalazłem" if self.items else "Historia jest pusta")
+            self.info.setText(tr("Nothing found", "Nic nie znalazłem") if self.items else tr("The history is empty", "Historia jest pusta"))
             return self.text.clear()
         n = sum(e["kind"] == "step" for e in d["events"])
         self.info.setText(" · ".join(x for x in (when(d), ENDS.get(d["end"], d["end"]), d["app"][:60],
-                                                 "w tle" if d["web"] else "", f"kroki: {n}") if x))
+                                                 tr("in background", "w tle") if d["web"] else "", tr(f"steps: {n}", f"kroki: {n}")) if x))
         rows = []
         for e in d["events"]:
             if e["kind"] == "step" and not self.steps.isChecked():
@@ -202,13 +203,13 @@ class HistoryWindow(QWidget):
     def _copy(self) -> None:
         if self.current:
             subprocess.run(["wl-copy", "--", plain(self.current)], timeout=3)
-            self.info.setText("Skopiowano")
+            self.info.setText(tr("Copied", "Skopiowano"))
 
     def _trash(self) -> None:
         d = self.current
-        if not d or QMessageBox.question(self, "Kosz", "Przenieść tę rozmowę do kosza?") != QMessageBox.StandardButton.Yes:
+        if not d or QMessageBox.question(self, tr("Trash", "Kosz"), tr("Move this conversation to the trash?", "Przenieść tę rozmowę do kosza?")) != QMessageBox.StandardButton.Yes:
             return
         r = subprocess.run(["gio", "trash", d["path"]], capture_output=True, text=True)
         self.reload()
         if r.returncode:
-            self.info.setText("Nie udało się: " + r.stderr.strip()[:120])
+            self.info.setText(tr("That did not work: ", "Nie udało się: ") + r.stderr.strip()[:120])

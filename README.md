@@ -22,6 +22,7 @@ https://github.com/user-attachments/assets/0eb356eb-e6ef-43c1-8f76-5b25180f318c
 - **Shares the computer with you.** Move the mouse and it waits. Or send the task to a separate hidden browser and keep working.
 - **Stops when you say so.** Press Esc twice in any window.
 - **Remembers how.** Save a finished task as a macro, replay it by name or run it on a schedule.
+- **Easy on tokens.** It usually sends the model a short list of buttons and text, not a screenshot. A screenshot goes only when the model asks for one, and you can turn that off. Waiting costs nothing.
 - **Skips the model when it can.** "New tab", "undo" or "open Dolphin" run on your computer and use no tokens.
 
 <img src="docs/images/bar-question.png" width="700" alt="The bar during a task: elo_combo asks whether it may use Firefox">

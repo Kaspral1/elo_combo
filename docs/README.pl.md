@@ -23,6 +23,7 @@ https://github.com/user-attachments/assets/0eb356eb-e6ef-43c1-8f76-5b25180f318c
   i pracować dalej.
 - **Zatrzymuje się na życzenie.** Naciśnij dwa razy Esc w dowolnym oknie.
 - **Pamięta, jak to zrobić.** Zapisz skończone zadanie jako makro i uruchamiaj je po nazwie albo według harmonogramu.
+- **Oszczędza tokeny.** Zwykle wysyła modelowi krótką listę przycisków i tekstu, a nie zrzut ekranu. Zrzut idzie tylko wtedy, gdy model o niego poprosi, i możesz to wyłączyć. Czekanie nic nie kosztuje.
 - **Obywa się bez modelu, gdy może.** „Nowa karta”, „cofnij” czy „otwórz Dolphin” działają na Twoim komputerze i nie zużywają
   tokenów.
 

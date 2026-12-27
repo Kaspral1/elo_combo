@@ -55,6 +55,7 @@ class SettingsWindow(QWidget):
         self.tabs.addTab(self._commands_tab(), tr("Commands", "Komendy"))
         self.tabs.addTab(self._voice_tab(), tr("Voice and shortcuts", "Głos i skróty"))
         self.tabs.addTab(self._look_tab(), tr("Appearance", "Wygląd"))
+        self.resize(max(600, self.tabs.tabBar().sizeHint().width() + 60), 560)  # all tabs in view
         root = QVBoxLayout(self)
         root.addWidget(self.tabs)
         self.state = QLabel("")
@@ -300,6 +301,7 @@ class SettingsWindow(QWidget):
         self._models: list = []
         form = QFormLayout()
         self.model = QComboBox()
+        self.model.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)  # the list is filled after the first show
         self.model.activated.connect(lambda _: self._pref("model", self.model.currentData()))
         form.addRow(tr("Model in use:", "Używany model:"), self.model)
         v.addLayout(form)

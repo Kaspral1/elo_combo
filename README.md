@@ -213,6 +213,7 @@ type into password fields there, open local files or download. It closes after 1
 - **Waiting costs nothing.** `wait change` compares small pictures of the window once a second, without
   the model, until something has changed and is still again. A blinking cursor is ignored. If you work in
   another window meanwhile, elo_combo returns to the task window to look when that time is up.
+  A plain `wait` of 0.8 seconds or more also ends early when the window has changed and is still again.
 - **You set the pace.** The slider "Check the screen every" in the bar is the longest wait before the model looks
   again: 2 to 120 seconds, 2 by default. It works at once, also during a task, and by voice: "check every 20
   seconds". Short is faster but uses more tokens; long suits slow work such as generating images. If the screen

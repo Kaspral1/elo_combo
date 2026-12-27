@@ -229,6 +229,7 @@ des fichiers locaux ni télécharger. Il se ferme après 10 minutes d'inactivit�
   modèle, jusqu'à ce que quelque chose ait changé puis se soit stabilisé. Un curseur clignotant est ignoré. Si vous
   travaillez entre-temps dans une autre fenêtre, elo_combo revient à la fenêtre de la tâche pour regarder une fois ce
   délai écoulé.
+  Un simple `wait` d'au moins 0,8 seconde se termine aussi plus tôt si la fenêtre a changé puis s'est stabilisée.
 - **C'est vous qui fixez le rythme.** Le curseur "Check the screen every" (vérifier l'écran toutes les) de la barre
   correspond à l'attente maximale avant que le modèle regarde à nouveau : de 2 à 120 secondes, 2 par défaut. Il prend
   effet immédiatement, même pendant une tâche, et aussi à la voix : "check every 20 seconds". Une valeur courte est plus

@@ -21,6 +21,7 @@ MAX_FAILS = 5              # replies in a row of which nothing could be run
 COMPACT_AT = 40000        # context tokens after which the conversation is shortened ("compact_tokens")
 KEEP_SESSION_S = 50 * 60  # the provider's cache lives about an hour; later the whole context is paid for again
 SETTLED_FRAMES = 6         # about one a second
+SHORTEN_MS = 800           # a plain wait at least this long ends early when the screen has changed and is still
 QUIET_S = 3                # the user must leave mouse and keyboard alone this long ("quiet_s")
 CHANGED_PIXELS = 12        # of a 320x180 thumbnail; a text cursor is about 4
 
@@ -619,6 +620,11 @@ class Agent(QObject):
             return None
         return perception.snapshot(win, lambda cls: self._decide(cls) == "yes")
 
+    def _quick_snapshot(self) -> bytes | None:
+        """For short waits: _snapshot can take half a second, which would make them longer instead of shorter."""
+        win = self.target or {}
+        return perception.quick_snapshot(win) if self._decide(win.get("cls") or "") == "yes" else None
+
     def _in_front(self) -> bool:
         return (kwin.state().get("active") or {}).get("id") == (self.target or {}).get("id")
 
@@ -1048,6 +1054,7 @@ class Agent(QObject):
             started = time.monotonic()
             if a[0] >= 3000:  # no button for a blink
                 self._waits(True)
+            calm = perception.Calm(a[0] / 1000) if a[0] >= SHORTEN_MS and not self._replaying and self._front is None else None
             try:
                 while (gone := time.monotonic() - started) < a[0] / 1000:
                     self._check()
@@ -1058,11 +1065,14 @@ class Agent(QObject):
                     if 0 < self._check_every() <= gone:
                         self._plain_wait += gone
                         raise _Look("small")
-                    time.sleep(0.05)
+                    if calm and calm.add(time.monotonic(), self._quick_snapshot()):
+                        log("WAIT %.1fs of %.1fs, the screen is still" % (time.monotonic() - started, a[0] / 1000))
+                        break
+                    time.sleep(0.1 if calm else 0.05)
             finally:
                 if self.waiting:
                     self._waits(False)
-            self._plain_wait += a[0] / 1000
+            self._plain_wait += time.monotonic() - started
             return
         if v == "confirm":
             if self._ask_user(a[0], "confirm") != "yes":
@@ -1201,6 +1211,8 @@ class WebAgent(Agent):
 
     def _snapshot(self) -> bytes | None:
         return self.browser.snapshot()
+
+    _quick_snapshot = _snapshot
 
     def _in_front(self) -> bool:
         return True

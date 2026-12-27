@@ -224,6 +224,7 @@ lokalen Dateien öffnen und nichts herunterladen. Der Browser schließt sich nac
 - **Warten kostet nichts.** `wait change` vergleicht einmal pro Sekunde kleine Bilder des Fensters, ohne das Modell, bis
   sich etwas geändert hat und wieder stillsteht. Ein blinkender Cursor wird ignoriert. Arbeitest du währenddessen in einem
   anderen Fenster, kehrt elo_combo nach Ablauf dieser Zeit zum Nachsehen zum Fenster der Aufgabe zurück.
+  Auch ein einfaches `wait` ab 0,8 Sekunden endet früher, wenn sich das Fenster geändert hat und wieder stillsteht.
 - **Du bestimmst das Tempo.** Der Regler "Check the screen every" in der Leiste ist die längste Wartezeit, bevor das Modell
   erneut hinschaut: 2 bis 120 Sekunden, standardmäßig 2. Er wirkt sofort, auch während einer Aufgabe, und auch per
   Sprache: "check every 20 seconds". Kurz ist schneller, verbraucht aber mehr Tokens; lang passt zu langsamer Arbeit wie

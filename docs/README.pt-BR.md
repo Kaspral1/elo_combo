@@ -221,6 +221,7 @@ a janela. Nele, o agente não pode digitar em campos de senha, abrir arquivos lo
 - **Esperar não custa nada.** `wait change` compara pequenas imagens da janela uma vez por segundo, sem o modelo, até que
   algo tenha mudado e esteja parado de novo. Um cursor piscando é ignorado. Se enquanto isso você trabalhar em outra
   janela, o elo_combo volta à janela da tarefa para olhar quando esse tempo acabar.
+  Um `wait` simples de 0,8 segundo ou mais também termina antes se a janela mudou e está parada de novo.
 - **Você define o ritmo.** O controle deslizante "Check the screen every" (verificar a tela a cada) na barra é a maior
   espera antes de o modelo olhar de novo: de 2 a 120 segundos, 2 por padrão. Vale na hora, inclusive durante uma tarefa,
   e também por voz: "check every 20 seconds" (verificar a cada 20 segundos). Um intervalo curto é mais rápido, mas gasta

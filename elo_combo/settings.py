@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFormLayout, QGro
 from .lang import tr
 from . import access, desktop, kwin, lang, macros, schedule, speech, ui
 
+COFFEE = "https://buymeacoffee.com/kaspral"  # the same link as in .github/FUNDING.yml
 LANGUAGES = [("auto", tr("The language of the system", "Język systemu")), ("en", "English"), ("pl", "Polski")]
 STEPS = [(40, tr("40 steps", "40 kroków")), (80, tr("80 steps", "80 kroków")), (150, tr("150 steps", "150 kroków")), (300, tr("300 steps", "300 kroków")), (0, tr("No limit", "Bez ograniczeń"))]
 EFFORT = [("low", tr("Short (fastest, fewest tokens)", "Krótkie (najszybciej, najmniej tokenów)")), ("medium", tr("Medium", "Średnie")), ("high", tr("Long (most careful)", "Długie (najdokładniej)"))]
@@ -53,7 +54,13 @@ class SettingsWindow(QWidget):
         root.addWidget(self.tabs)
         self.state = QLabel("")
         self.state.setWordWrap(True)
-        root.addWidget(self.state)
+        about = QHBoxLayout()
+        about.addWidget(self.state, 1)
+        self.coffee = QLabel(f'<a href="{COFFEE}">{tr("☕ Buy me a coffee", "☕ Postaw mi kawę")}</a>')
+        self.coffee.setOpenExternalLinks(True)
+        self.coffee.setToolTip(COFFEE)
+        about.addWidget(self.coffee, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        root.addLayout(about)
         row = QHBoxLayout()
         f = QPushButton(tr("Other settings (file)", "Pozostałe ustawienia (plik)"))
         f.clicked.connect(self.open_file.emit)

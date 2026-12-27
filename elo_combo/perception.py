@@ -236,6 +236,11 @@ def thumb(img: QImage | None) -> bytes | None:
     return b"".join(data[y * line:y * line + THUMB[0]] for y in range(THUMB[1]))
 
 
+CALM_MIN_S = 0.4    # see Calm
+CALM_SHARE = 0.4
+CALM_PIXELS = 12    # a blinking text cursor is about 4
+
+
 def changed_pixels(a: bytes | None, b: bytes | None) -> int:
     if a is None or b is None:
         return THUMB[0] * THUMB[1]
@@ -256,10 +261,35 @@ def settled(frames: list[bytes]) -> bool:
     return len(states) == 1 or len(states) == 2 and switches >= 2
 
 
+class Calm:
+    """Tells when a plain `wait` can end early: the window changed during the wait and has then been still for a while.
+    Without a change it never says so, because the page may not have started to react yet."""
+
+    def __init__(self, wanted: float):
+        self.still = max(CALM_MIN_S, wanted * CALM_SHARE)  # a longer wait was asked for something slower
+        self.last: bytes | None = None
+        self.since: float | None = None  # time of the last change
+
+    def add(self, now: float, frame: bytes | None) -> bool:
+        if frame is None:  # the window cannot be seen: wait the full time
+            self.last = self.since = None
+            return False
+        if self.last is not None and changed_pixels(self.last, frame) >= CALM_PIXELS:
+            self.since = now
+        self.last = frame
+        return self.since is not None and now - self.since >= self.still
+
+
 def listed(obs: Observation) -> list[str]:
     """The element lines without plain text, which may tick (a clock, a percentage) while the controls stay the same, and
     without the keyboard focus, which moves when the window comes to the front."""
     return [re.sub(r",? ?focused(?=[,)])", "", line).replace(" ()", "") for line in obs.text.split("\n") if re.match(r"#\d+ (?!text )", line)]
+
+
+def quick_snapshot(win: dict) -> bytes | None:
+    """The thumbnail of `win` from KWin itself, many times faster than spectacle. None if capture.py does not work here.
+    The picture shows only this window, so the caller has to check just the permission for `win`."""
+    return thumb(capture.grab(win["id"])) if win.get("id") else None
 
 
 def snapshot(win: dict, visible) -> bytes | None:

@@ -222,6 +222,7 @@ escribir en campos de contraseña, abrir archivos locales ni descargar. Se cierr
 - **Esperar no cuesta nada.** `wait change` compara imágenes pequeñas de la ventana una vez por segundo, sin el
   modelo, hasta que algo ha cambiado y vuelve a estar quieto. Un cursor parpadeante se ignora. Si mientras tanto
   trabajas en otra ventana, elo_combo vuelve a la ventana de la tarea para mirar cuando se cumple ese tiempo.
+  Un `wait` simple de 0,8 segundos o más también termina antes si la ventana ha cambiado y vuelve a estar quieta.
 - **Tú marcas el ritmo.** El control deslizante "Check the screen every" (revisar la pantalla cada) de la barra es la
   espera máxima antes de que el modelo vuelva a mirar: de 2 a 120 segundos, 2 de forma predeterminada. Se aplica de
   inmediato, también durante una tarea, y también con la voz: "check every 20 seconds". Un valor corto es más rápido

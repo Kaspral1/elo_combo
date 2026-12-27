@@ -218,6 +218,7 @@ bezczynności.
 - **Czekanie nic nie kosztuje.** `wait change` porównuje raz na sekundę małe obrazy okna, bez udziału modelu, aż coś
   się zmieni i znów znieruchomieje. Migający kursor jest ignorowany. Jeśli w tym czasie pracujesz w innym oknie,
   elo_combo po upływie tego czasu wraca do okna zadania, żeby na nie spojrzeć.
+  Zwykłe `wait` od 0,8 sekundy też kończy się wcześniej, gdy okno się zmieniło i znów jest nieruchome.
 - **Ty nadajesz tempo.** Suwak „Sprawdzaj ekran co” na pasku to najdłuższy czas czekania, zanim model spojrzy
   ponownie: od 2 do 120 sekund, domyślnie 2. Działa od razu, także w trakcie zadania, oraz głosem: „sprawdzaj co 20
   sekund”. Krótszy czas to szybsza praca, ale więcej tokenów; dłuższy pasuje do powolnych prac, takich jak generowanie

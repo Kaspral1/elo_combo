@@ -151,6 +151,8 @@ def _paste(text: str, window: dict | None) -> None:
     time.sleep(0.25)
     if old:
         subprocess.run(["wl-copy"], input=old, timeout=3)
+    else:
+        subprocess.run(["wl-copy", "--clear"], timeout=3)
 
 
 def atspi_click(elem) -> bool:
@@ -174,6 +176,8 @@ def atspi_focus(elem) -> bool:
 def open_target(what: str, window: dict | None) -> str:
     """Open a URL (in the current browser tab when a browser is active) or launch/switch to an app."""
     w = what.strip()
+    if any(ord(ch) < 32 for ch in w):  # a line break would act as Enter
+        raise ActionError("an address or app name is one line of plain text")
     if w.startswith(("http://", "https://", "file://")) or (" " not in w and "." in w and "/" in w):
         cls = ((window or {}).get("cls", "")).lower()
         if any(b in cls for b in BROWSERS):

@@ -138,6 +138,7 @@ class HistoryWindow(QWidget):
         left.addWidget(self.search)
         left.addWidget(self.list)
         self.info = QLabel()
+        self.info.setWordWrap(True)
         self.text = QTextBrowser()
         row = QHBoxLayout()
         self.steps = QPushButton(tr("Show steps", "Pokaż kroki"))

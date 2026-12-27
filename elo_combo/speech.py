@@ -73,10 +73,10 @@ def plain(text: str) -> str:
 
 def say(text: str, voice: str = "") -> None:
     text = plain(text)
-    stop()
-    if not text:
-        return
     with _lock:
+        _end()  # in the same step, or two replies could speak at once
+        if not text:
+            return
         voice = pick(voice)
         quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
         if voice == SYSTEM:
@@ -103,11 +103,18 @@ def say(text: str, voice: str = "") -> None:
 
 def stop() -> None:
     with _lock:
-        running = [p for p in _now if p.poll() is None]
-        if any(p.args[0] == "spd-say" for p in running):  # only our own speech: a screen reader may use the same service
-            subprocess.run(["spd-say", "-C"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
-        for p in running:
-            p.terminate()
-        for p in _now:
-            p.wait()
-        _now.clear()
+        _end()
+
+
+def _end() -> None:
+    running = [p for p in _now if p.poll() is None]
+    if any(p.args[0] == "spd-say" for p in running):  # only our own speech: a screen reader may use the same service
+        subprocess.run(["spd-say", "-C"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+    for p in running:
+        p.terminate()
+    for p in _now:
+        try:
+            p.wait(2)
+        except subprocess.TimeoutExpired:
+            p.kill()
+    _now.clear()

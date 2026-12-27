@@ -11,7 +11,7 @@ import traceback
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from .lang import tr
-from . import access, activity, actuation, browser, capture, history, kwin, macros, perception, phrases, prompt, providers, tasks, usage, workspace
+from . import access, activity, actuation, apikey, browser, capture, history, kwin, macros, perception, phrases, prompt, providers, tasks, usage, workspace
 from .model import ModelError
 from .browser import Browser, BrowserError
 from .parser import FILES, QUERIES, TARGET, Command, ParseError, body_start, parse
@@ -93,6 +93,7 @@ class Agent(QObject):
         self._plain_wait = 0.0           # seconds of `wait N` in this reply
         self.files = workspace.Workspace(config)
         self._picture: str | None = None  # a picture file the model asked for, for the next message
+        self._forget = False  # a new conversation was started while this task was still ending
         self._store = "web" if self.WEB else "desktop"
         # short records of the last tasks, and the one that can be resumed; both survive a restart
         self.memory, self.unfinished = tasks.load(self._store)
@@ -111,6 +112,7 @@ class Agent(QObject):
             return
         self.target = target
         self._stop.clear()
+        self._forget = False
         self._pause.clear()
         self._told_ready = False
         self._front = None
@@ -122,8 +124,9 @@ class Agent(QObject):
         self._stop.set()
         self._answer = "no"
         self._answer_ev.set()
-        if self.session:
-            self.session.stop()  # kills the generation; context starts fresh next time
+        session = self.session  # the worker may drop it meanwhile
+        if session:
+            session.stop()  # kills the generation; context starts fresh next time
 
     def resume(self, target: dict | None) -> None:
         if self.unfinished and not self.busy:
@@ -170,23 +173,25 @@ class Agent(QObject):
         self._granted.clear()
 
     def reset(self) -> None:
-        """A new conversation: forget everything."""
+        """A new conversation: forget everything, also a task that is still running."""
+        if self.busy:
+            self._forget = True
+            self.stop()
         self._drop_session()
         self.memory = []
         self.discard()
 
     def close(self) -> None:
         """The app is closing. A running task stays on disk and can be resumed after the next start."""
-        self._drop_session()
         if self._thread and self.busy:
-            self._stop.set()
-            self._answer_ev.set()
+            self.stop()
             self._thread.join(3)
+        self._drop_session()
 
     def _drop_session(self) -> None:
-        if self.session:
-            self.session.stop()
-        self.session = None
+        session, self.session = self.session, None
+        if session:
+            session.stop()
         self._told = perception.Told()
         self._context = 0
 
@@ -197,7 +202,7 @@ class Agent(QObject):
 
     # ---- worker thread ----
     def _session_setup(self) -> tuple:
-        return self.config.get("model"), self.config.get("effort", "low"), self.config.get("custom_instructions", ""), self.config.get("claude_login")
+        return self.config.get("model"), self.config.get("effort", "low"), self.config.get("custom_instructions", ""), self.config.get("claude_login"), apikey.version
 
     def _session(self):
         if self.session is None:
@@ -499,18 +504,22 @@ class Agent(QObject):
         except Declined:
             if self._rec:
                 self._rec["end"] = "declined by the user"
+            self._drop_session()  # the rest of its reply was not read
             self.status.emit(tr("Cancelled", "Anulowano"))
         except (ModelError, BrowserError) as e:
             if self._stop.is_set():  # stopping kills the model process, which looks like a failure
+                self._drop_session()
                 self.status.emit(tr("Stopped", "Zatrzymano"))
                 return
-            self._entry.add("error", str(e))
+            if self._entry:
+                self._entry.add("error", str(e))
             self.message.emit("error", str(e))
             self.status.emit(tr("Error", "Błąd"))
         except Exception as e:  # keep the app alive
             traceback.print_exc()
             log("ERROR", e)
-            self._entry.add("error", f"{type(e).__name__}: {e}")
+            if self._entry:  # not there yet when a scheduled run fails at its start
+                self._entry.add("error", f"{type(e).__name__}: {e}")
             self.message.emit("error", f"{type(e).__name__}: {e}")
             self.status.emit(tr("Error", "Błąd"))
         finally:
@@ -518,17 +527,22 @@ class Agent(QObject):
                 self._watch.stop()
                 self._watch = None
             self._pause.clear()
+            if self.WEB:
+                self.browser.halt.clear()  # notes and the next task use it again
             if self._entry and self._rec:
                 self._entry.finish(self._rec["end"])
             self._entry = None
-            if self._rec and (self._rec["steps"] or self._rec["replies"] or resume):
+            if self._forget:
+                self.memory, self.unfinished = [], None
+            elif self._rec and (self._rec["steps"] or self._rec["replies"] or self._rec["files"] or resume):
                 r = self._record()
                 self.memory = [*[m for m in self.memory if not resume or m["instruction"] != instruction], tasks.brief(r)][-3:]
                 if r["end"] == "not finished":
                     self.unfinished = r
                 elif resume or r["end"] == "done" and phrases.follows_up(instruction):
                     self.unfinished = None
-                self._save()
+            if self._rec:
+                self._save()  # always: the copy of the running task on the disk must not outlive it
             while not self._steers.empty():
                 self._steers.get()
             self.busy_changed.emit(False)
@@ -746,13 +760,14 @@ class Agent(QObject):
         if not self._may_use(cls):
             raise RuntimeError(f"the user has not allowed using {access.label(cls) if cls else 'this window'}")
 
-    def _guard_active(self) -> None:
-        """Before keys: they go to whatever window has the focus right now."""
+    def _guard_active(self) -> dict | None:
+        """Before keys: they go to whatever window has the focus right now. Returns that window."""
         win = kwin.state().get("active")
         if win and access.kind(win["cls"]) == "own":  # the user clicked our bar meanwhile
             self._focus_target()
             win = kwin.state().get("active")
         self._guard(win)
+        return win
 
     def _guard_point(self, x: int, y: int) -> None:
         win = kwin.window_at(x, y)
@@ -879,6 +894,12 @@ class Agent(QObject):
                 stop_running = True
             except Stopped:
                 raise
+            except Declined as e:
+                time.sleep(0.3)  # an answer typed instead of a click arrives right after the "no"
+                if self._steers.empty():
+                    raise
+                failed = True
+                out["error"] = str(e)
             except Exception as e:
                 failed = True
                 out["error"] = f"`{cmd.raw[:80]}`: {e}"
@@ -1098,10 +1119,11 @@ class Agent(QObject):
                 self._guard_active()  # a shortcut may have switched windows
                 actuation.press(chord)
         elif v == "type":
-            self._guard_active()
+            win = self._guard_active()
             actuation.type_text(a[0], win)
         elif v == "open":
             if "://" in a[0] or "/" in a[0]:
+                win = kwin.state().get("active")  # an earlier command of this reply may have switched windows
                 self._guard_browser(win)
             r = actuation.open_target(a[0], win)
             self.message.emit("info", f"open: {r}")
@@ -1149,7 +1171,7 @@ class Agent(QObject):
                 self._guard_point(x, y)
                 actuation.pointer_click(x, y)
             time.sleep(0.08)
-            self._guard_active()
+            win = self._guard_active()
             actuation.press("ctrl+a")
             if a[1]:
                 actuation.type_text(a[1], win)
@@ -1196,6 +1218,15 @@ class WebAgent(Agent):
     def __init__(self, config: dict):
         super().__init__(config)
         self.browser = Browser()
+
+    def submit(self, *a, **k) -> None:
+        if not self.busy:
+            self.browser.halt.clear()
+        super().submit(*a, **k)
+
+    def stop(self) -> None:
+        self.browser.halt.set()  # do not wait for a page that is still loading
+        super().stop()
 
     def _instant(self, instruction: str) -> bool:
         return False

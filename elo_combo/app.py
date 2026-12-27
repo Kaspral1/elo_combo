@@ -4,11 +4,13 @@ from __future__ import annotations
 import faulthandler
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
 import threading
 import time
+import traceback
 
 from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal, pyqtSlot
 from PyQt6.QtDBus import QDBusConnection
@@ -16,7 +18,7 @@ from PyQt6.QtGui import QAction, QIcon
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from .lang import tr
-from . import a11y, access, actuation, apikey, capture, ctrl_tap, desktop, dictation, history, kwin, limits, macros, notes, phrases, providers, schedule, speech, workspace
+from . import a11y, access, actuation, apikey, browser, capture, ctrl_tap, desktop, dictation, history, kwin, limits, macros, notes, phrases, providers, schedule, speech, workspace
 from .agent import Agent, WebAgent
 from .desktop import ACTION_ID, COMPONENT, PAUSE_ID, VOICE_ID
 from .settings import SettingsWindow
@@ -65,15 +67,17 @@ def load_config() -> dict:
         pass
     except (OSError, ValueError) as e:
         _set_aside(e)
-    cfg["access"] = {**access.DEFAULT, **(cfg.get("access") or {})}
+    found = cfg.get("access")
+    cfg["access"] = {**access.DEFAULT, **(found if isinstance(found, dict) else {})}
     for k in ("allowed", "asked"):
-        cfg["access"][k] = list(cfg["access"][k])
+        found = cfg["access"][k]
+        cfg["access"][k] = [c for c in found if isinstance(c, str)] if isinstance(found, list) else []
     try:
         with open(SEAL) as f:
             kept = access.narrowed(cfg["access"], json.load(f))
     except FileNotFoundError:
         kept = cfg["access"]  # the first start with this check
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError, AttributeError):
         kept = access.narrowed(cfg["access"], {})
     if kept != cfg["access"]:
         load_notes.append(tr("Permissions were added in the settings file, so they were not accepted. Grant them in the settings: App access.",
@@ -137,6 +141,7 @@ class Main(QObject):
         self._tray()
         self._show_sig.connect(self._show_bar)
         _quiet(lambda: workspace.prepare(self.cfg))  # the user needs a place to drop files before the first task
+        self._voice_no = 0  # grows when a dictation is cancelled, so that its late text is ignored
         self._clock = QTimer(self)
         self._clock.timeout.connect(self._tick)
         self._clock.start(15000)
@@ -146,6 +151,7 @@ class Main(QObject):
         self._quiet_sig.connect(self._show_quiet)
         self._note_sig.connect(self._note_done)
         self._info_sig.connect(self.bar.show_message)
+        self._info_sig.connect(self._on_message)  # brings a hidden bar back
         self._moved_sig.connect(self._bar_moved)
         self._voice_sig.connect(self.voice)
         self._voice_stop_sig.connect(self._voice_stop)
@@ -337,7 +343,10 @@ class Main(QObject):
             self._bg(self.agent._focus_target)  # the click took the focus; the screen can only be watched in front
 
     def _startup_checks(self) -> None:
-        problem = actuation.setup_pointer()
+        try:
+            problem = actuation.setup_pointer()
+        except (OSError, subprocess.SubprocessError) as e:  # the keyboard listener and the models must still start
+            problem = tr("The mouse could not be set up: ", "Nie udało się przygotować myszy: ") + str(e)
         if problem:
             self._info_sig.emit("error", problem)
         ctrl, esc = self.cfg.get("voice_double_ctrl"), self.cfg.get("double_esc")
@@ -511,7 +520,13 @@ class Main(QObject):
         if self.web.busy:
             return self.bar.show_message("error", tr("The task browser is working now. Stop the task or wait.",
                                                      "Przeglądarka zadań właśnie pracuje. Zatrzymaj zadanie albo poczekaj."))
-        self._bg(self.web.browser.show)
+
+        def work():
+            try:
+                self.web.browser.show()
+            except (browser.BrowserError, OSError) as e:
+                self._info_sig.emit("error", str(e))
+        self._bg(work)
 
     # ---- schedule ----
     def _tick(self) -> None:
@@ -630,7 +645,7 @@ class Main(QObject):
         if what == "macro_delete":
             return say("say", tr(f"Deleted the macro “{name}”.", f"Usunąłem makro „{name}”.") if macros.delete(name) else tr(f"There is no macro “{name}”.", f"Nie ma makra „{name}”."))
         if what == "macro_save":
-            if self.agent.busy:
+            if self.agent.busy or self.web.busy:
                 return say("error", tr("The task is still running. Save the macro when it ends.",
                                        "Zadanie jeszcze trwa. Zapisz makro, gdy się skończy."))
             if not name:
@@ -763,8 +778,8 @@ class Main(QObject):
                           (PAUSE_ID, self.cfg.get("pause_shortcut", "Ctrl+Alt+P")),
                           (desktop.CLAUDE_ID, self.cfg["claude_shortcut"])):
             subprocess.run(base + ["doRegister", "as", "4", *aid], capture_output=True)
-            if not spec:  # no key: clear it (NoAutoloading|SetPresent)
-                subprocess.run(base + ["setShortcut", "asaiu", "4", *aid, "0", "6"], capture_output=True)
+            if not spec:  # no key of ours; one that the user chose in System Settings stays (SetPresent)
+                subprocess.run(base + ["setShortcut", "asaiu", "4", *aid, "0", "2"], capture_output=True)
                 continue
             key = desktop.qt_key(spec)
             # IsDefault, then SetPresent (keeps a shortcut the user changed in System Settings)
@@ -848,7 +863,7 @@ class Main(QObject):
         if st == "listening":
             self.bar.stop_voice()
             rec, self._rec = getattr(self, "_rec", None), None
-            threading.Thread(target=self._finish_recording, args=(rec,), daemon=True).start()
+            threading.Thread(target=self._finish_recording, args=(rec, self._voice_no), daemon=True).start()
             return
         self._voice_pending = True
         self._hold_for_voice()
@@ -862,6 +877,9 @@ class Main(QObject):
         dev = self.cfg.get("record_device") or ""
         # pw-record, not parecord: parecord started without a terminal writes an empty WAV
         # setpriv: the recorder ends together with the app, even after a crash
+        missing = next((x for x in ("setpriv", "pw-record") if not shutil.which(x)), "")
+        if missing:
+            return self._voice_failed(tr(f"Dictation needs the program {missing}, which is not installed.", f"Dyktowanie wymaga programu {missing}, a nie ma go w systemie."))
         self._rec = subprocess.Popen(["setpriv", "--pdeathsig", "INT", "pw-record", "--rate", "16000", "--channels", "1", "--format", "s16"]
                                      + (["--target", dev] if dev else []) + [path], stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL)
@@ -905,7 +923,7 @@ class Main(QObject):
             except subprocess.TimeoutExpired:
                 rec.kill()
 
-    def _finish_recording(self, rec) -> None:
+    def _finish_recording(self, rec, no: int) -> None:
         import time
         self._stop_recording(rec)
         path = os.path.join(kwin.RUNTIME_DIR, "voice.wav")
@@ -924,7 +942,11 @@ class Main(QObject):
                 vlog("transcribe attempt %d: %r" % (attempt + 1, e))
             heard = None
             time.sleep(1.5)
+            if no != self._voice_no:
+                break
         vlog("transcribed in %.1fs: %r" % (time.monotonic() - t0, text[:60]))
+        if no != self._voice_no:  # cancelled meanwhile; another recording may be on
+            return
         if text:
             self._db_text_sig.emit(text)
         else:
@@ -1022,6 +1044,7 @@ class Main(QObject):
                 self._focus_bar_then_run(self.cfg["dictation_command"], wait=0.3)
 
     def _on_voice_cancel(self) -> None:
+        self._voice_no += 1
         if self.cfg.get("dictation_mode", "record") == "record":
             self._cancel_recording()
         else:
@@ -1145,6 +1168,7 @@ def main(argv: list[str]) -> int:
         print(tr("The old version (hyperglide-linux) is still running. Close it and try again.",
                  "Działa jeszcze stara wersja (hyperglide-linux). Zamknij ją i spróbuj ponownie."), file=sys.stderr)
         return 1
+    sys.excepthook = lambda *e: traceback.print_exception(*e)  # with the default one PyQt ends the app on any error in a slot
     main_obj = Main(app)
     holder["main"] = main_obj
     main_obj.register_shortcut()

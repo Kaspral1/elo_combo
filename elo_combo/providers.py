@@ -17,7 +17,7 @@ import time
 
 from . import apikey, limits
 from .lang import tr
-from .model import ClaudeSession, ModelError, _env
+from .model import ClaudeSession, ModelError, _env, end_process
 
 OLLAMA_HOST = ("127.0.0.1", 11434)
 OLLAMA_CTX = 12288
@@ -146,12 +146,7 @@ class CodexSession:
 
     def stop(self) -> None:
         proc, self.proc, self._thread = self.proc, None, ""
-        if proc and proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(2)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+        end_process(proc)
 
     def _start(self) -> None:
         env = _codex_env()
@@ -171,6 +166,13 @@ class CodexSession:
         self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                      text=True, bufsize=1, env=env, cwd=_empty_dir(), start_new_session=True)
         threading.Thread(target=self._read, args=(self.proc, self.events), daemon=True).start()
+        try:
+            self._sign_in()
+        except BaseException:
+            self.stop()  # or the next request would skip these checks
+            raise
+
+    def _sign_in(self) -> None:
         self._request("initialize", {"clientInfo": {"name": "elo_combo", "title": "elo_combo", "version": "1"},
                                      "capabilities": {"experimentalApi": True}})
         self._write({"jsonrpc": "2.0", "method": "initialized"})

@@ -67,7 +67,11 @@ def tokenize(s: str) -> list[str]:
 
 def parse(line: str, body: str | None = None) -> Command | None:
     """body: the text that followed `write path <<EOF`"""
-    line = line.strip().strip("`").strip()
+    line = line.strip()
+    if line.startswith("```") and " " not in line:  # the edge of a code block, "```" or "```sh"
+        return None
+    if line.startswith("`"):  # a command in code marks; a single ` at the end may be the key itself
+        line = line.strip("`").strip()
     if not line or line.startswith(("```", "#!", "//")):
         return None
     verb = line.split(None, 1)[0].lower()

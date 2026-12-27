@@ -11,6 +11,7 @@ from .lang import tr
 NAME = {"service": "elo_combo", "account": "anthropic"}
 _lock = threading.Lock()
 _known: str | None = None  # None: not read yet
+version = 0                # grows with every change of the key, so that a running session is not kept with the old one
 in_use = False             # the setting claude_login is "key"
 
 
@@ -50,7 +51,7 @@ def get() -> str:
 
 def save(key: str) -> None:
     """'' removes the saved key."""
-    global _known
+    global _known, version
     with _lock:
         if key:
             if not _call(lambda s, schema: s.password_store_sync(schema, NAME, s.COLLECTION_DEFAULT, "elo_combo: Anthropic API key", key, None)):
@@ -58,6 +59,7 @@ def save(key: str) -> None:
         else:
             _call(lambda s, schema: s.password_clear_sync(schema, NAME, None))
         _known = key
+        version += 1
 
 
 def into(env: dict) -> dict:

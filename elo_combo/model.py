@@ -37,6 +37,20 @@ def claude_env() -> dict:
         raise ModelError(str(e))
 
 
+def end_process(proc) -> None:
+    """Ends it without making the caller wait: that may be the window or the keyboard listener."""
+    if proc is None or proc.poll() is not None:
+        return
+    proc.terminate()
+
+    def reap():
+        try:
+            proc.wait(2)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    threading.Thread(target=reap, daemon=True).start()
+
+
 class ClaudeSession:
     def __init__(self, model: str, effort: str, system_prompt: str):
         self.model, self.effort, self.system_prompt = model, effort, system_prompt
@@ -83,13 +97,8 @@ class ClaudeSession:
         return self.proc is not None and self.proc.poll() is None
 
     def stop(self) -> None:
-        if self.proc and self.proc.poll() is None:
-            self.proc.terminate()
-            try:
-                self.proc.wait(2)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
-        self.proc = None
+        proc, self.proc = self.proc, None  # may be called from two threads at once
+        end_process(proc)
 
     def _report(self, u: dict | None, total_cost: float | None = None) -> None:
         if not u:
@@ -118,10 +127,13 @@ class ClaudeSession:
                                                         "data": image_jpeg_b64}})
         content.append({"type": "text", "text": text})
         msg = {"type": "user", "message": {"role": "user", "content": content}}
+        proc = self.proc
+        if proc is None:
+            raise ModelError(tr("The model was stopped.", "Model został zatrzymany."))
         try:
-            self.proc.stdin.write(json.dumps(msg) + "\n")
-            self.proc.stdin.flush()
-        except (BrokenPipeError, OSError):
+            proc.stdin.write(json.dumps(msg) + "\n")
+            proc.stdin.flush()
+        except (OSError, ValueError):
             self.stop()
             raise ModelError(tr("The claude process ended. ", "Proces claude zakończył się. ") + " ".join(self._stderr[-3:]))
         streamed = False

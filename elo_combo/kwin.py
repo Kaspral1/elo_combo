@@ -27,7 +27,7 @@ BAR = "elo_combo"  # title and window class of the bar; the title alone may also
 _pending: dict[str, tuple[threading.Event, list]] = {}
 _lock = threading.Lock()
 RUNTIME_DIR = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "elo_combo")
-os.makedirs(RUNTIME_DIR, exist_ok=True)
+os.makedirs(RUNTIME_DIR, mode=0o700, exist_ok=True)
 _script_lock = threading.Lock()
 
 

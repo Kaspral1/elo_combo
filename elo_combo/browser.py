@@ -105,6 +105,7 @@ class Browser:
         self.visible: subprocess.Popen | None = None  # opened by the user to sign in
         self.url = ""
         self.last_used = 0.0
+        self.halt = threading.Event()  # set by Stop: calls end at once instead of waiting for the page
         self.scale = 1.0  # canvas pixels per page pixel in the latest <screen>
         self._notes: list[str] = []
 
@@ -176,19 +177,23 @@ class Browser:
     # ---- protocol ----
     def _read(self, fd: int, waiting: dict) -> None:
         buf = b""
-        with os.fdopen(fd, "rb", buffering=0) as f:
-            while chunk := f.read(1 << 16):
-                buf += chunk
-                while b"\0" in buf:
-                    raw, buf = buf.split(b"\0", 1)
-                    m = json.loads(raw)
-                    if "id" in m:
-                        if q := waiting.pop(m["id"], None):
-                            q.put(m)
-                    else:
-                        self._event(m)
-        for q in list(waiting.values()):
-            q.put({"error": {"message": "the browser closed"}})
+        try:
+            with os.fdopen(fd, "rb", buffering=0) as f:
+                while chunk := f.read(1 << 16):
+                    buf += chunk
+                    while b"\0" in buf:
+                        raw, buf = buf.split(b"\0", 1)
+                        m = json.loads(raw)
+                        if "id" in m:
+                            if q := waiting.pop(m["id"], None):
+                                q.put(m)
+                        else:
+                            self._event(m)
+        except OSError:  # closed while a dialog was being answered
+            pass
+        finally:
+            for q in list(waiting.values()):
+                q.put({"error": {"message": "the browser closed"}})
 
     def _event(self, m: dict) -> None:  # reader thread: never wait for a reply here
         p, name = m.get("params", {}), m.get("method")
@@ -213,11 +218,23 @@ class Browser:
             while data:
                 data = data[os.write(self._w, data):]
 
+    def _halted(self) -> None:
+        if self.halt.is_set():
+            raise BrowserError(tr("the task was stopped", "zadanie zostało zatrzymane"))
+
     def _call(self, method: str, params: dict | None = None, root: bool = False, timeout: float = 20) -> dict:
         q: queue.Queue = queue.Queue()
+        end = time.monotonic() + timeout
         try:
             self._send(method, params or {}, "" if root else self._session, q)
-            m = q.get(timeout=timeout)
+            while True:
+                self._halted()
+                try:
+                    m = q.get(timeout=max(0.01, min(0.2, end - time.monotonic())))
+                    break
+                except queue.Empty:
+                    if time.monotonic() >= end:
+                        raise
         except OSError:
             raise BrowserError(tr("the task browser closed", "przeglądarka zadań się zamknęła"))
         except queue.Empty:
@@ -263,7 +280,7 @@ class Browser:
                     time.sleep(0.25)
                     return
             except BrowserError:
-                if not self.alive():
+                if not self.alive() or self.halt.is_set():
                     raise
             time.sleep(0.15)
 
@@ -381,7 +398,7 @@ class Browser:
         if not target.startswith("#"):
             self.click(target)
             self.key("ctrl+a")
-            return self.type(text)
+            return self.type(text) if text else self.key("backspace")
         r = self._eval(_SET % (int(target[1:]) - 1, json.dumps(text)))
         if r == "focused":
             self._call("Input.insertText", {"text": text}) if text else self.key("backspace")

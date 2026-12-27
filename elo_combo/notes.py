@@ -131,6 +131,7 @@ class NotesWindow(QWidget):
         self.text = QPlainTextEdit()
         self.text.setPlaceholderText(tr("Text or description", "Treść albo opis"))
         self.info = QLabel()
+        self.info.setWordWrap(True)
         row = QHBoxLayout()
         self.buttons = []
         for label, fn in ((tr("Save", "Zapisz"), self._save), (tr("Copy", "Kopiuj"), self._copy), (tr("Move to trash", "Przenieś do kosza"), self._trash)):
@@ -177,7 +178,7 @@ class NotesWindow(QWidget):
     def _show(self, item, _=None) -> None:
         n = self.current = item.data(Qt.ItemDataRole.UserRole) if item else None
         self.text.setPlainText(n.get("text", "") if n else "")
-        self.info.setText(" · ".join(x for x in (n.get("created"), n.get("app")) if x) if n else tr("No notes", "Brak notatek"))
+        self.info.setText(" · ".join(x for x in (n.get("created"), (n.get("app") or "")[:90]) if x) if n else tr("No notes", "Brak notatek"))
         pix = QPixmap(n["image"]) if n and n["image"] else QPixmap()
         self.image.setVisible(not pix.isNull())
         if not pix.isNull():

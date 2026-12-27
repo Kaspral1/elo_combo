@@ -10,6 +10,7 @@ from __future__ import annotations
 import selectors
 import threading
 import time
+import traceback
 
 import evdev
 from evdev import ecodes as e
@@ -66,6 +67,14 @@ def start(on_double_tap, is_recording, on_stop_tap, on_double_esc=None, on_enter
     return ""
 
 
+def _safely(fn) -> None:
+    """An error in the app must not end the listener: double Esc has to work until the end."""
+    try:
+        fn()
+    except Exception:
+        traceback.print_exc()
+
+
 def _loop(fire, is_recording, stop, double_esc=None, enter=None) -> None:
     sel = selectors.DefaultSelector()
     devs: dict[str, evdev.InputDevice] = {}
@@ -108,16 +117,18 @@ def _loop(fire, is_recording, stop, double_esc=None, enter=None) -> None:
                 last_fire = now
                 import sys
                 print(time.strftime("%H:%M:%S"), "VOICE double ctrl", file=sys.stderr, flush=True)
-                try:
-                    fire()
-                except Exception:
-                    pass
+                _safely(fire)
         elif taps and now - last_tap > TAP_MAX_GAP:
             taps = 0
         for key, _ in sel.select(timeout=0.05):
             try:
                 events = key.fileobj.read()
-            except OSError:
+            except BlockingIOError:
+                continue
+            except OSError:  # unplugged or asleep; refresh() finds it again
+                sel.unregister(key.fileobj)
+                devs.pop(key.fileobj.path, None)
+                key.fileobj.close()
                 continue
             for ev in events:
                 if ev.type != e.EV_KEY or ev.value == 2:
@@ -125,13 +136,13 @@ def _loop(fire, is_recording, stop, double_esc=None, enter=None) -> None:
                 t = time.monotonic()
                 if ev.value == 1:
                     if enter and ev.code in (e.KEY_ENTER, e.KEY_KPENTER):
-                        enter()
+                        _safely(enter)
                     if ev.code != e.KEY_ESC:
                         last_esc = 0.0
                     elif last_esc and t - last_esc <= ESC_GAP:
                         last_esc = 0.0
                         if double_esc:
-                            double_esc()
+                            _safely(double_esc)
                     else:
                         last_esc = t
                 if ev.code in CTRLS and fire:
@@ -145,7 +156,7 @@ def _loop(fire, is_recording, stop, double_esc=None, enter=None) -> None:
                         elif is_recording():
                             taps = 0
                             last_fire = t  # a habitual second tap must not start a new recording
-                            stop()
+                            _safely(stop)
                         else:
                             taps = taps + 1 if taps and t - last_tap <= TAP_MAX_GAP else 1
                             last_tap = t

@@ -290,6 +290,7 @@ class Bar(QWidget):
 
         self.status = QLabel("")
         self.status.setObjectName("status")
+        self.status.setWordWrap(True)
         self.status.hide()
         root.addWidget(self.status)
 

@@ -162,11 +162,24 @@ def observe(target: dict | None = None, screenshot: bool = False, note: str = ""
     return Observation("\n".join(head), elements, win, scale, image, thumb(raw))
 
 
+def _remove(path: str) -> None:
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+
+
 def _grab(win: dict | None = None, visible=None) -> QImage | None:
     """The active window without its frame, at the window's buffer scale."""
     path = os.path.join(kwin.RUNTIME_DIR, "shot.png")
-    subprocess.run(["spectacle", "-b", "-n", "-a", "-e", "-S", "-o", path], capture_output=True, timeout=10)
-    img = QImage(path)
+    try:
+        _remove(path)  # or a failed shot would show the previous window
+        subprocess.run(["spectacle", "-b", "-n", "-a", "-e", "-S", "-o", path], capture_output=True, timeout=10)
+        img = QImage(path)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    finally:
+        _remove(path)  # it may show a window that is not allowed
     if visible is not None and (kwin.state().get("active") or {}).get("id") != (win or {}).get("id"):
         return None  # another window came to the front, so the picture may show one that is not allowed
     return None if img.isNull() else img

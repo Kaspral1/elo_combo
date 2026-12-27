@@ -35,6 +35,7 @@ class SettingsWindow(QWidget):
     opacity_preview = pyqtSignal(int)
     open_file = pyqtSignal()
     _apps = pyqtSignal(list)
+    _voice_problem = pyqtSignal(str)
     _found = pyqtSignal(int, object, object)  # number of the check, providers.status, providers.discover
 
     def __init__(self, cfg: dict, by_user=lambda: True):
@@ -83,6 +84,7 @@ class SettingsWindow(QWidget):
         row.addWidget(close)
         root.addLayout(row)
         self._apps.connect(self._fill_running)
+        self._voice_problem.connect(lambda t: self._mark(t, bad=True))
         self._found.connect(self._fill_models)
         self._mark()
 
@@ -193,6 +195,7 @@ class SettingsWindow(QWidget):
         self._fill_access()
         self._fill_schedule()
         self._fill_look()
+        self._fill_model()
 
     def _rows(self, form: QFormLayout) -> tuple:
         def choice(key: str, label: str, options: list, tip: str) -> None:
@@ -489,9 +492,7 @@ class SettingsWindow(QWidget):
         choice("voice", tr("Voice:", "Głos:"), speech.voices(), tr("Works on this computer, without the internet and without tokens.",
                                                      "Działa na tym komputerze, bez internetu i bez tokenów."))
         test = QPushButton(tr("Listen to the voice", "Posłuchaj głosu"))
-        test.clicked.connect(lambda: threading.Thread(target=speech.say, args=(tr("Hello, this is how the agent's replies sound.",
-                                                                                  "Cześć, tak brzmią odpowiedzi agenta."), self._get("voice")),
-                                                      daemon=True).start())
+        test.clicked.connect(lambda: threading.Thread(target=self._try_voice, args=(self._get("voice"),), daemon=True).start())
         form.addRow(test)
         choice("dictation_silence_s", tr("Turn the microphone off after silence:", "Wyłącz mikrofon po ciszy:"), SILENCE, tr("The text then waits in the bar for Enter.",
                                                                                "Tekst czeka wtedy w pasku na Enter."))
@@ -501,6 +502,7 @@ class SettingsWindow(QWidget):
             e.setMaximumSequenceLength(1)
             e.setClearButtonEnabled(True)
             e.editingFinished.connect(lambda k=key: self._set_key(k))
+            e.keySequenceChanged.connect(lambda s, k=key: s.isEmpty() and self._set_key(k))  # the clear button ends no editing
             self._keys[key] = e
             form.addRow(label, e)
         self.key_note = QLabel(tr("Click a field and press a new shortcut.", "Kliknij pole i naciśnij nowy skrót."))
@@ -513,6 +515,12 @@ class SettingsWindow(QWidget):
         v.addWidget(note)
         v.addStretch(1)
         return w
+
+    def _try_voice(self, voice: str) -> None:
+        try:
+            speech.say(tr("Hello, this is how the agent's replies sound.", "Cześć, tak brzmią odpowiedzi agenta."), voice)
+        except (OSError, ValueError, KeyError) as e:
+            self._voice_problem.emit(tr("The voice does not work: ", "Głos nie działa: ") + (getattr(e, "filename", "") or str(e)))
 
     def _set_key(self, key: str) -> None:
         action, edit = desktop.SHORTCUTS[key][0], self._keys[key]
@@ -633,7 +641,12 @@ class SettingsWindow(QWidget):
         self.running.lineEdit().setPlaceholderText(tr("Choose or type an app", "Wybierz lub wpisz aplikację"))
 
     def _add_app(self) -> None:
-        at = self.running.findText(self.running.currentText().strip(), Qt.MatchFlag.MatchFixedString)
+        name = self.running.currentText().strip()
+        at = self.running.findText(name, Qt.MatchFlag.MatchFixedString)
+        if at < 0:  # typed without the note in brackets
+            at = next((i for i in range(self.running.count()) if self.running.itemText(i).split("  (")[0].lower() == name.lower()), -1)
+        if at < 0 and name:
+            return self._mark(tr(f"There is no app called “{name}”. Choose one from the list.", f"Nie znam aplikacji „{name}”. Wybierz ją z listy."), bad=True)
         c = self.running.itemData(at) if at >= 0 else None
         if c and c not in self._access()["allowed"]:
             self._set("allowed", [*self._access()["allowed"], c])

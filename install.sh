@@ -42,7 +42,7 @@ done
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications" "$HOME/.config/autostart"
 ln -sf "$HERE/bin/elo_combo" "$HOME/.local/bin/elo_combo"
 
-for dep in python3 ydotool ydotoold spectacle wl-copy busctl gtk-launch; do
+for dep in python3 ydotool ydotoold spectacle wl-copy busctl gtk-launch gio xdg-settings pw-record setpriv; do
   command -v "$dep" >/dev/null 2>&1 || echo "Missing: $dep"
 done
 command -v qdbus6 >/dev/null 2>&1 || command -v qdbus-qt6 >/dev/null 2>&1 || echo "Missing: qdbus6"
@@ -63,7 +63,8 @@ Terminal=false
 Categories=Utility;
 DESK
 
-cat > "$HOME/.config/autostart/elo_combo.desktop" <<DESK
+# an entry switched off in the settings stays off
+grep -qs '^Hidden=true' "$HOME/.config/autostart/elo_combo.desktop" || cat > "$HOME/.config/autostart/elo_combo.desktop" <<DESK
 [Desktop Entry]
 Type=Application
 Name=elo_combo
@@ -76,7 +77,7 @@ DESK
 # KWin gives pictures of a single window only to programs with this entry. The copy of the interpreter keeps the
 # permission away from other Python scripts. Run install.sh again after a Python upgrade.
 mkdir -p "$HOME/.local/share/elo_combo/bin"
-cp -f "$(readlink -f "$(command -v python3)")" "$HOME/.local/share/elo_combo/bin/elo_combo-capture"
+command -v python3 >/dev/null 2>&1 && cp -f "$(readlink -f "$(command -v python3)")" "$HOME/.local/share/elo_combo/bin/elo_combo-capture"
 cat > "$HOME/.local/share/applications/elo_combo-capture.desktop" <<DESK
 [Desktop Entry]
 Type=Application

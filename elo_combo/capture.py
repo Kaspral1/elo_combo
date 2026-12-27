@@ -42,6 +42,7 @@ def grab(window_id: str):
             return None
         with open(FILE, "rb") as f:
             data = f.read()
+        os.unlink(FILE)
         img = QImage(data, r["width"], r["height"], r["stride"], QImage.Format(r["format"])).copy()
     return None if img.isNull() else img
 

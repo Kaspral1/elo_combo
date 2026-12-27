@@ -13,7 +13,7 @@ For **KDE Plasma 6 on Wayland**. Works with Claude, Codex or a local Ollama mode
 [Français](docs/README.fr.md) · [Português (Brasil)](docs/README.pt-BR.md) · [简体中文](docs/README.zh-CN.md) ·
 [日本語](docs/README.ja.md)
 
-https://github.com/user-attachments/assets/0eb356eb-e6ef-43c1-8f76-5b25180f318c
+https://github.com/user-attachments/assets/34911af5-611d-46bb-a5e0-249c3e687341
 
 ## What it does
 

@@ -13,7 +13,7 @@ import subprocess
 import threading
 
 from .lang import tr
-from . import usage
+from . import apikey, usage
 
 
 def _env() -> dict:
@@ -27,6 +27,14 @@ def _env() -> dict:
 
 class ModelError(Exception):
     pass
+
+
+def claude_env() -> dict:
+    """_env with the user's API key, when the settings say so. The other backends never get the key."""
+    try:
+        return apikey.into(_env())
+    except apikey.KeyStoreError as e:
+        raise ModelError(str(e))
 
 
 class ClaudeSession:
@@ -50,7 +58,7 @@ class ClaudeSession:
         self._stderr = []
         self._cost = 0.0
         self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                     text=True, bufsize=1, env=_env(), cwd=os.path.expanduser("~"),
+                                     text=True, bufsize=1, env=claude_env(), cwd=os.path.expanduser("~"),
                                      start_new_session=True)
         threading.Thread(target=self._read, args=(self.proc, self.events), daemon=True).start()
         threading.Thread(target=self._read_err, args=(self.proc,), daemon=True).start()

@@ -42,9 +42,13 @@ done
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications" "$HOME/.config/autostart"
 ln -sf "$HERE/bin/elo_combo" "$HOME/.local/bin/elo_combo"
 
-for dep in python3 ydotool spectacle wl-copy qdbus6 busctl claude; do
+for dep in python3 ydotool ydotoold spectacle wl-copy busctl gtk-launch; do
   command -v "$dep" >/dev/null 2>&1 || echo "Missing: $dep"
 done
+command -v qdbus6 >/dev/null 2>&1 || command -v qdbus-qt6 >/dev/null 2>&1 || echo "Missing: qdbus6"
+command -v claude >/dev/null 2>&1 || command -v codex >/dev/null 2>&1 || command -v ollama >/dev/null 2>&1 \
+  || echo "Missing: a model. Install the Claude Code CLI (claude), Codex or Ollama"
+python3 -c 'import evdev' 2>/dev/null || echo "Missing: python3-evdev"
 python3 -c 'import PyQt6.QtDBus, gi; gi.require_version("Atspi","2.0")' 2>/dev/null \
   || echo "Missing: python3-pyqt6 / gir1.2-atspi-2.0"
 

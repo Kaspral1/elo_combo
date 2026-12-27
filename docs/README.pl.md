@@ -18,7 +18,7 @@ https://github.com/user-attachments/assets/0eb356eb-e6ef-43c1-8f76-5b25180f318c
 ## Co potrafi
 
 - **Działa w programach, które już masz.** Odczytuje przyciski, pola i tekst aktywnego okna, a potem klika i pisze.
-- **Najpierw pyta.** Zanim model zobaczy program lub go użyje, wybierasz: wcale, tylko w tym zadaniu albo zawsze.
+- **Najpierw pyta.** Zanim model zobaczy program lub zacznie go obsługiwać, wybierasz: wcale, tylko w tym zadaniu albo zawsze.
 - **Dzieli się z Tobą komputerem.** Ruszysz myszą, a on poczeka. Zadanie możesz też wysłać do osobnej, ukrytej przeglądarki
   i pracować dalej.
 - **Zatrzymuje się na życzenie.** Naciśnij dwa razy Esc w dowolnym oknie.
@@ -38,7 +38,7 @@ AI z dostępem do myszy i klawiatury może się pomylić. Warto wiedzieć:
   w przypadku Claude, do OpenAI w przypadku Codex. Z lokalnym modelem w Ollama zostają na Twoim komputerze.
 - **Czego pilnuje kod.** Uprawnienia programów są sprawdzane przed każdym spojrzeniem i każdą czynnością, niezależnie od tego, co
   napisze model. Okna haseł i autoryzacji (polkit, KWallet, pinentry) są zawsze zablokowane. Terminale są niedostępne, dopóki
-  na nie nie pozwolisz.
+  na nie nie pozwolisz. Samo otwarcie programu po nazwie nie wymaga zgody.
 - **Czego kod nie pilnuje.** Model ma polecenie, żeby pytać, zanim coś wyśle, kupi lub usunie, ale to tylko polecenie. Pilnuj
   ważnych zadań.
 - **Dostęp do klawiatury.** Podwójny Ctrl i podwójny Esc wymagają, żeby Twój użytkownik był w grupie `input`. Każdy uruchomiony
@@ -53,14 +53,18 @@ Potrzebna jest sesja Plasma 6 na Waylandzie. elo_combo nie działa w Cinnamonie,
 Program powstaje i jest używany na Linux Mint 27 z doinstalowaną Plasmą 6.6, używaną zamiast domyślnego pulpitu. Inne dystrybucje nie były sprawdzane, a nazwy pakietów mogą się
 różnić. Jeśli spróbujesz na innej, [napisz](https://github.com/Kaspral1/elo_combo/issues), jak poszło.
 
-1. Zainstaluj pakiety (nazwy dla Ubuntu 26.04 i Mint 27):
+1. Zainstaluj pakiety (nazwy dla Ubuntu 26.04 i Mint 27). `ydotool` musi być w wersji 1.0 lub nowszej:
 
    ```sh
-   sudo apt install git python3-pyqt6 python3-gi gir1.2-atspi-2.0 python3-evdev ydotool kde-spectacle wl-clipboard qdbus-qt6
+   sudo apt install git python3-pyqt6 python3-gi gir1.2-atspi-2.0 python3-evdev ydotool kde-spectacle wl-clipboard qdbus-qt6 libgtk-3-bin
    ```
 
-2. Zainstaluj model: [Claude Code CLI](https://code.claude.com/docs/en/setup) i zaloguj się, uruchamiając raz `claude`. Codex i Ollama
-   też działają, zobacz [Modele](GUIDE.pl.md#modele).
+2. Przygotuj jedno z tych trzech. elo_combo samo je wykryje:
+
+   - **Claude**: zainstaluj [Claude Code CLI](https://code.claude.com/docs/en/setup) i uruchom raz `claude`, żeby się zalogować, albo
+     użyj własnego klucza API
+   - **Codex**: zainstaluj [Codex CLI](https://developers.openai.com/codex/cli) i uruchom `codex login`
+   - **Ollama**: zainstaluj [Ollamę](https://ollama.com/download) i pobierz model. Jest darmowa i działa na Twoim komputerze
 
 3. Pozwól na wirtualną mysz i podwójny Ctrl, a potem wyloguj się i zaloguj ponownie:
 
@@ -79,6 +83,10 @@ różnić. Jeśli spróbujesz na innej, [napisz](https://github.com/Kaspral1/elo
 
 Jeśli terminal nie znajduje polecenia `elo_combo`, otwórz nowy albo wyloguj się i zaloguj ponownie.
 
+Otwórz **⚙** > **Modele**, żeby zobaczyć, co jest podłączone, i wybrać model.
+
+<img src="images/settings-models.png" width="600" alt="Ustawienia, zakładka Modele (zrzut po angielsku): Claude, Codex i Ollama z ich stanem">
+
 Teraz naciśnij `Ctrl+Alt+H` i wpisz coś, na przykład „otwórz Dolphin”.
 
 `install.sh` zmienia tylko Twoje konto użytkownika: tworzy dowiązanie `~/.local/bin/elo_combo`, dodaje wpisy w menu i autostarcie,
@@ -89,6 +97,7 @@ też brakujące programy. Nie usuwaj sklonowanego folderu, bo aplikacja działa 
 
 | Do czego | Co zainstalować |
 | --- | --- |
+| Własny klucz API Anthropic, trzymany w KWallet | `gir1.2-secret-1` |
 | Głos | [Handy](https://github.com/cjpais/Handy) z modelem mowy oraz `pipewire-bin` |
 | Okna, które nie udostępniają przycisków ani tekstu | `tesseract-ocr` i `tesseract-ocr-pol` |
 | Zadania w tle | Brave, Chrome lub Chromium |

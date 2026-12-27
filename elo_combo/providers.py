@@ -15,7 +15,7 @@ import subprocess
 import threading
 import time
 
-from . import limits
+from . import apikey, limits
 from .lang import tr
 from .model import ClaudeSession, ModelError, _env
 
@@ -52,6 +52,60 @@ def discover() -> list[tuple[str, str, str]]:
             out.append(("ollama:" + m["name"], m["name"].split("/")[-1].removesuffix(":latest"), "ollama"))
     except (OSError, ValueError, http.client.HTTPException):
         pass
+    return out
+
+
+def _says(*cmd: str, env: dict) -> str:
+    """What a short command prints; '' when the program is missing or hangs."""
+    exe = shutil.which(cmd[0], path=env["PATH"])
+    if not exe:
+        return ""
+    try:
+        r = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, timeout=20, env=env, stdin=subprocess.DEVNULL)
+        return r.stdout + r.stderr
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def status(claude_key: bool) -> dict[str, tuple[bool, str]]:
+    """How each provider is connected: {"claude" | "codex" | "ollama": (works, text for the user)}.
+    Slow (seconds): call from a worker thread. claude_key: the settings choose the API key."""
+    out = {}
+    env = _env()
+    if not shutil.which("claude", path=env["PATH"]):
+        out["claude"] = False, tr("The Claude Code program (claude) is not installed.", "Program Claude Code (claude) nie jest zainstalowany.")
+    elif claude_key:
+        try:
+            saved = bool(apikey.get())
+            out["claude"] = saved, tr("Uses your API key, paid for by use.", "Używa Twojego klucza API, płatnego według zużycia.") if saved \
+                else tr("No API key is saved yet.", "Nie ma jeszcze zapisanego klucza API.")
+        except apikey.KeyStoreError as e:
+            out["claude"] = False, str(e)
+    else:
+        try:
+            found = json.loads(_says("claude", "auth", "status", env=env) or "{}")
+        except ValueError:
+            found = {}
+        plan = str(found.get("subscriptionType") or "").capitalize()
+        if not found.get("loggedIn"):
+            out["claude"] = False, tr("Not signed in. Run claude in a terminal and sign in.", "Brak logowania. Uruchom claude w terminalu i zaloguj się.")
+        elif plan:
+            out["claude"] = True, tr("Signed in with a Claude account, plan: ", "Zalogowano kontem Claude, abonament: ") + plan
+        else:
+            out["claude"] = True, tr("Signed in through the claude program.", "Zalogowano przez program claude.")
+    codex = _codex_env()
+    if not shutil.which("codex", path=codex["PATH"]):
+        out["codex"] = False, tr("The Codex program (codex) is not installed.", "Program Codex (codex) nie jest zainstalowany.")
+    elif "logged in using" in _says("codex", "login", "status", env=codex).lower():
+        out["codex"] = True, tr("Signed in with a ChatGPT account.", "Zalogowano kontem ChatGPT.")
+    else:
+        out["codex"] = False, tr("Not signed in. Run codex login in a terminal.", "Brak logowania. Uruchom codex login w terminalu.")
+    try:
+        n = len(_ollama_get("/api/tags").get("models", []))
+        out["ollama"] = n > 0, tr("Running on this computer, models: ", "Działa na tym komputerze, modele: ") + str(n) if n \
+            else tr("Running, but it has no models yet. Download one with: ollama pull NAME", "Działa, ale nie ma jeszcze modeli. Pobierz któryś poleceniem: ollama pull NAZWA")
+    except (OSError, ValueError, http.client.HTTPException):
+        out["ollama"] = False, tr("Not running. Install Ollama or start it.", "Nie działa. Zainstaluj Ollamę albo ją uruchom.")
     return out
 
 

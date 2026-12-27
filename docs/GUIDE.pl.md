@@ -260,6 +260,14 @@ Nazwy folderów są polskie w obu wersjach językowych aplikacji.
 
 ## Modele
 
+**⚙** > **Modele** pokazuje, czy Claude, Codex i Ollama są podłączone i w jaki sposób. Wystarczy jedno z nich. **Sprawdź ponownie**
+szuka jeszcze raz, gdy coś zainstalujesz albo się zalogujesz.
+
+- **Claude** działa przez program `claude`. Możesz tam wybrać konto Claude albo własny klucz API. Klucz jest w KWallet, a nie w pliku
+  ustawień, i dostaje go tylko `claude`. Gdy wybierzesz klucz, elo_combo nie wraca samo do konta.
+- **Codex** działa przez program `codex`, zalogowany kontem ChatGPT.
+- **Ollama** jest wykrywana, gdy działa na tym komputerze.
+
 Oprócz Claude w menu modeli są modele Codex (potrzebne jest narzędzie `codex` z kontem zalogowanym przez ChatGPT) oraz
 modele zainstalowane w lokalnej Ollama. Codex działa przez `codex app-server` z wyłączonymi narzędziami; zawartość
 okna i zrzuty ekranu trafiają do OpenAI. Z Ollama nic nie opuszcza komputera.
@@ -320,7 +328,7 @@ w macOS zostały zastąpione:
 | Głos (Parakeet, Apple Speech) | Dwukrotne Ctrl: nagrywa mikrofon przez `pw-record`, przepisuje przez `handy --transcribe-file` (lokalny model Handy), wysyła tekst. Jedno naciśnięcie Ctrl kończy, Esc anuluje. Mikrofon wyłącza się sam po 2 minutach ciszy (`dictation_silence_s`) albo po 10 minutach łącznie (`dictation_max_s`); tekst czeka wtedy w pasku na Enter |
 
 Nieprzeniesione: rysowanie na ekranie (`arrow`, `box`, ... stają się tekstem), niezależna od modelu kontrola
-przycisków wysyłania i usuwania, ciągła rozmowa, dostawcy OpenCode i dostawcy z kluczem API.
+przycisków wysyłania i usuwania, ciągła rozmowa, dostawca OpenCode i inni dostawcy z kluczem API.
 
 ## Aktualizacja z hyperglide-linux
 

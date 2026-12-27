@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import threading
 import time
@@ -20,6 +21,7 @@ SERVICE = "org.elo_combo.App"
 PATH = "/Bridge"
 IFACE = "org.elo_combo.App.Bridge"
 OLD_SERVICE = "org.hyperglide.Linux"  # the app before it was renamed
+QDBUS = next((x for x in ("qdbus6", "qdbus-qt6") if shutil.which(x)), "qdbus6")  # the name differs between distributions
 BAR = "elo_combo"  # title and window class of the bar; the title alone may also be a folder open in a file manager
 
 _pending: dict[str, tuple[threading.Event, list]] = {}
@@ -80,7 +82,7 @@ def quit_old(wait: float = 10.0) -> bool:
 
 
 def _qdbus(*args: str) -> str:
-    r = subprocess.run(["qdbus6", "org.kde.KWin", *args], capture_output=True, text=True, timeout=5)
+    r = subprocess.run([QDBUS, "org.kde.KWin", *args], capture_output=True, text=True, timeout=5)
     return r.stdout.strip()
 
 

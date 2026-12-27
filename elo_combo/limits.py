@@ -13,7 +13,7 @@ import threading
 import time
 
 from .lang import tr
-from .model import ModelError, _env
+from .model import ModelError, _env, claude_env
 
 ALIASES = ("sonnet", "haiku")  # saved by their short names, which always mean the newest one
 
@@ -31,7 +31,7 @@ def _claude(subtype: str, timeout: float = 25) -> dict:
         raise ModelError("claude: not found")
     p = subprocess.Popen([exe, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--tools", "",
                           "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--safe-mode", "--no-session-persistence"],
-                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=_env(),
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=claude_env(),
                          cwd=os.path.expanduser("~"), start_new_session=True)
     timer = threading.Timer(timeout, p.kill)
     timer.start()

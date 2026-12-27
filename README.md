@@ -18,7 +18,7 @@ https://github.com/user-attachments/assets/0eb356eb-e6ef-43c1-8f76-5b25180f318c
 ## What it does
 
 - **Works in the apps you already have.** It reads the buttons, fields and text of the active window, then clicks and types.
-- **Asks first.** Before the model sees or uses an app, you choose: not at all, for this task, or always.
+- **Asks first.** Before the model sees or controls an app, you choose: not at all, for this task, or always.
 - **Shares the computer with you.** Move the mouse and it waits. Or send the task to a separate hidden browser and keep working.
 - **Stops when you say so.** Press Esc twice in any window.
 - **Remembers how.** Save a finished task as a macro, replay it by name or run it on a schedule.
@@ -36,6 +36,7 @@ An AI with your mouse and keyboard can make mistakes. Know this first:
   for Claude, OpenAI for Codex. With a local Ollama model they stay on your computer.
 - **What the code enforces.** App permissions are checked before every look and every action, whatever the model writes.
   Password and authorization windows (polkit, KWallet, pinentry) are always blocked. Terminals are refused unless you allow them.
+  Opening an app by its name does not ask.
 - **What it does not enforce.** The model is told to ask before it sends, buys or deletes something, but that is only an
   instruction. Watch important tasks.
 - **Keyboard access.** Double Ctrl and double Esc need your user in the `input` group. Any program you run can then read the
@@ -50,14 +51,18 @@ You need a Plasma 6 session on Wayland. elo_combo does not work in Cinnamon, GNO
 Developed and used on Linux Mint 27 with Plasma 6.6 installed in place of its default desktop. Other distributions are untested, and
 package names differ. If you try one, please [open an issue](https://github.com/Kaspral1/elo_combo/issues) and say how it went.
 
-1. Install the packages (names for Ubuntu 26.04 and Mint 27):
+1. Install the packages (names for Ubuntu 26.04 and Mint 27). `ydotool` must be version 1.0 or newer:
 
    ```sh
-   sudo apt install git python3-pyqt6 python3-gi gir1.2-atspi-2.0 python3-evdev ydotool kde-spectacle wl-clipboard qdbus-qt6
+   sudo apt install git python3-pyqt6 python3-gi gir1.2-atspi-2.0 python3-evdev ydotool kde-spectacle wl-clipboard qdbus-qt6 libgtk-3-bin
    ```
 
-2. Install a model: the [Claude Code CLI](https://code.claude.com/docs/en/setup) and sign in by running `claude` once. Codex and
-   Ollama also work, see [Models](docs/GUIDE.md#models).
+2. Set up one of these. elo_combo finds it by itself:
+
+   - **Claude**: install the [Claude Code CLI](https://code.claude.com/docs/en/setup) and run `claude` once to sign in, or use your
+     own API key
+   - **Codex**: install the [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`
+   - **Ollama**: install [Ollama](https://ollama.com/download) and download a model. It is free and runs on your computer
 
 3. Allow the virtual mouse and the double Ctrl, then log out and in again:
 
@@ -76,6 +81,10 @@ package names differ. If you try one, please [open an issue](https://github.com/
 
 If the shell does not find `elo_combo`, open a new terminal or log out and in again.
 
+Open **⚙** > **Models** to see what is connected and choose the model.
+
+<img src="docs/images/settings-models.png" width="600" alt="Settings, the Models tab: Claude, Codex and Ollama with their state">
+
 Now press `Ctrl+Alt+H` and type something, for example "open Dolphin".
 
 `install.sh` changes only your user account: it links `~/.local/bin/elo_combo`, adds menu and autostart entries, enables the
@@ -86,6 +95,7 @@ missing programs. Keep the cloned folder: the app runs from it.
 
 | For | Install |
 | --- | --- |
+| Your own Anthropic API key, kept in KWallet | `gir1.2-secret-1` |
 | Voice | [Handy](https://github.com/cjpais/Handy) with a speech model, and `pipewire-bin` |
 | Windows that expose no buttons or text | `tesseract-ocr` (and `tesseract-ocr-pol` for Polish) |
 | Tasks in the background | Brave, Chrome or Chromium |

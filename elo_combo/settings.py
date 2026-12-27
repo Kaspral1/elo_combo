@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFormLayout, QGro
                              QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget)
 
 from .lang import tr
-from . import access, desktop, kwin, lang, macros, schedule, speech, ui
+from . import access, apikey, desktop, kwin, lang, macros, providers, schedule, speech, ui
 
 COFFEE = "https://buymeacoffee.com/kaspral"  # the same link as in .github/FUNDING.yml
 LANGUAGES = [("auto", tr("The language of the system", "Język systemu")), ("en", "English"), ("pl", "Polski")]
@@ -22,6 +22,9 @@ STEPS = [(40, tr("40 steps", "40 kroków")), (80, tr("80 steps", "80 kroków")),
 EFFORT = [("low", tr("Short (fastest, fewest tokens)", "Krótkie (najszybciej, najmniej tokenów)")), ("medium", tr("Medium", "Średnie")), ("high", tr("Long (most careful)", "Długie (najdokładniej)"))]
 SHOTS = [("auto", tr("Automatically, when needed", "Automatycznie, gdy są potrzebne")), ("always", tr("Always (more tokens)", "Zawsze (więcej tokenów)")), ("never", tr("Never", "Nigdy"))]
 SHOT_WIDTH = [(800, tr("Small, 800 px (fewest tokens)", "Mały, 800 px (najmniej tokenów)")), (1120, tr("Medium, 1120 px", "Średni, 1120 px")), (1568, tr("Large, 1568 px", "Duży, 1568 px"))]
+LOGIN = [("account", tr("Claude account (the claude program)", "Konto Claude (program claude)")), ("key", tr("My own API key", "Własny klucz API"))]
+PROVIDERS = [("claude", "Claude (Anthropic)", "https://code.claude.com/docs/en/setup"), ("codex", "Codex (OpenAI)", "https://developers.openai.com/codex/cli"),
+             ("ollama", tr("Ollama: free models on this computer", "Ollama: darmowe modele na tym komputerze"), "https://ollama.com/download")]
 QUIET = [(1, "1 s"), (2, "2 s"), (3, "3 s"), (5, "5 s"), (10, "10 s")]
 SILENCE = [(15, "15 s"), (30, "30 s"), (60, "1 min"), (120, "2 min"), (300, "5 min")]
 
@@ -32,6 +35,7 @@ class SettingsWindow(QWidget):
     opacity_preview = pyqtSignal(int)
     open_file = pyqtSignal()
     _apps = pyqtSignal(list)
+    _found = pyqtSignal(int, object, object)  # number of the check, providers.status, providers.discover
 
     def __init__(self, cfg: dict, by_user=lambda: True):
         super().__init__()
@@ -45,6 +49,7 @@ class SettingsWindow(QWidget):
         self._choices: dict[str, tuple[QComboBox, list]] = {}
         self._switches: dict[str, QCheckBox] = {}
         self.tabs.addTab(self._general_tab(), tr("General", "Ogólne"))
+        self.tabs.addTab(self._models_tab(), tr("Models", "Modele"))
         self.tabs.addTab(self._access_tab(), tr("App access", "Dostęp do aplikacji"))
         self.tabs.addTab(self._schedule_tab(), tr("Schedule", "Harmonogram"))
         self.tabs.addTab(self._commands_tab(), tr("Commands", "Komendy"))
@@ -77,6 +82,7 @@ class SettingsWindow(QWidget):
         row.addWidget(close)
         root.addLayout(row)
         self._apps.connect(self._fill_running)
+        self._found.connect(self._fill_models)
         self._mark()
 
     def open(self, tab: int = 0) -> None:
@@ -86,6 +92,7 @@ class SettingsWindow(QWidget):
         self.raise_()
         self.activateWindow()
         threading.Thread(target=self._find_running, daemon=True).start()
+        self._check_models()
 
     def closeEvent(self, e) -> None:
         self.setFocus()  # ends typing in a field, so that it counts
@@ -141,6 +148,15 @@ class SettingsWindow(QWidget):
             self._mark(tr("Not saved: the agent clicked at the same moment. Click Apply again.",
                           "Nie zapisano: w tej samej chwili klikał agent. Kliknij Zastosuj jeszcze raz."), bad=True)
             return False
+        connection = {"api_key", "claude_login"} & set(self.draft)
+        if "api_key" in self.draft:  # never into the settings file
+            try:
+                apikey.save(self.draft["api_key"])
+            except apikey.KeyStoreError as e:
+                self._mark(str(e), bad=True)
+                return False
+            self.draft.pop("api_key")
+            self.key.clear()
         d, self.draft = self.draft, {}
         taken = []
         for key in [k for k in d if k in desktop.SHORTCUTS]:
@@ -164,6 +180,8 @@ class SettingsWindow(QWidget):
             self._mark(tr(f"Saved, except for the shortcut {', '.join(taken)}: another program uses it. The previous one stays.",
                           f"Zapisano oprócz skrótu {', '.join(taken)}: używa go inny program. Zostaje poprzedni."), bad=True)
             return False
+        if connection:
+            self._check_models()
         self._mark(tr("✓ Saved", "✓ Zapisano"))
         return True
 
@@ -236,6 +254,21 @@ class SettingsWindow(QWidget):
         v.addWidget(self.custom, 1)
         return w
 
+    def _show_key(self) -> None:
+        self._key_form.setRowVisible(self.key_row, self._get("claude_login") == "key")
+        self.key.setPlaceholderText(tr("Paste a key from the Claude Console. It is kept in KWallet.", "Wklej klucz z Claude Console. Trafi do KWallet."))
+
+    def _forget_key(self) -> None:
+        if not self._by_user():
+            return
+        self.key.clear()
+        try:
+            apikey.save("")
+            self._check_models()
+            self._mark(tr("The saved key was removed.", "Usunięto zapisany klucz."))
+        except apikey.KeyStoreError as e:
+            self._mark(str(e), bad=True)
+
     def _pref(self, key: str, value) -> None:
         self._put(key, value, speech.pick(self.cfg["voice"]) if key == "voice" else self.cfg.get(key))
 
@@ -251,10 +284,96 @@ class SettingsWindow(QWidget):
             c.setCurrentIndex(c.findData(now))
         for key, c in self._switches.items():
             c.setChecked(bool(self._get(key)))
+        if "api_key" not in self.draft:
+            self.key.clear()
+        self._show_key()
         if self.custom.toPlainText().strip() != (self._get("custom_instructions") or ""):
             self.custom.blockSignals(True)
             self.custom.setPlainText(self._get("custom_instructions") or "")
             self.custom.blockSignals(False)
+
+    # ---- the models and how they are connected ----
+    def _models_tab(self) -> QWidget:
+        w = QWidget()
+        v = QVBoxLayout(w)
+        self._checked = 0
+        self._models: list = []
+        form = QFormLayout()
+        self.model = QComboBox()
+        self.model.activated.connect(lambda _: self._pref("model", self.model.currentData()))
+        form.addRow(tr("Model in use:", "Używany model:"), self.model)
+        v.addLayout(form)
+        note = QLabel(tr("elo_combo finds what is installed on this computer. One of the three is enough.",
+                         "elo_combo sam wykrywa, co jest zainstalowane na tym komputerze. Wystarczy jedno z trzech."))
+        note.setWordWrap(True)
+        v.addWidget(note)
+        self._states: dict[str, QLabel] = {}
+        self._how: dict[str, QLabel] = {}
+        for who, title, link in PROVIDERS:
+            box = QGroupBox(title)
+            form = QFormLayout(box)
+            state = QLabel("")
+            state.setWordWrap(True)
+            state.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            self._states[who] = state
+            form.addRow(state)
+            if who == "claude":
+                choice, _ = self._rows(form)
+                choice("claude_login", tr("Connect to Claude with:", "Łącz z Claude przez:"), LOGIN,
+                       tr("From the next task on. An API key is paid for by use, apart from a Claude plan.",
+                          "Od następnego zadania. Za klucz API płaci się według zużycia, osobno od abonamentu Claude."))
+                self.key = QLineEdit()
+                self.key.setEchoMode(QLineEdit.EchoMode.Password)
+                self.key.textChanged.connect(lambda t: self._put("api_key", t.strip(), ""))
+                self.key_row = QWidget()
+                row = QHBoxLayout(self.key_row)
+                row.setContentsMargins(0, 0, 0, 0)
+                row.addWidget(self.key, 1)
+                self.key_forget = QPushButton(tr("Remove key", "Usuń klucz"))
+                self.key_forget.clicked.connect(self._forget_key)
+                row.addWidget(self.key_forget)
+                form.addRow(self.key_row)
+                self._key_form = form
+                self._choices["claude_login"][0].activated.connect(lambda _: self._show_key())
+            more = QLabel(f'<a href="{link}">{tr("How to install", "Jak zainstalować")}</a>')
+            more.setOpenExternalLinks(True)
+            more.setToolTip(link)
+            self._how[who] = more
+            more.hide()
+            form.addRow(more)
+            v.addWidget(box)
+        self.recheck = QPushButton(tr("Check again", "Sprawdź ponownie"))
+        self.recheck.clicked.connect(self._check_models)
+        v.addWidget(self.recheck, 0, Qt.AlignmentFlag.AlignLeft)
+        v.addStretch(1)
+        return w
+
+    def _check_models(self) -> None:
+        self._checked += 1
+        n, by_key = self._checked, self.cfg.get("claude_login") == "key"
+        for state in self._states.values():
+            state.setText(tr("Checking…", "Sprawdzam…"))
+            state.setStyleSheet("")
+        threading.Thread(target=lambda: self._found.emit(n, providers.status(by_key), providers.discover()), daemon=True).start()
+
+    def _fill_models(self, n: int, states: dict, models: list) -> None:
+        if n != self._checked:  # an older check, overtaken by a newer one
+            return
+        for who, (works, text) in states.items():
+            self._states[who].setText(("✓ " if works else "✗ ") + text)
+            self._how[who].setVisible(not works)
+            self._states[who].setStyleSheet("font-weight: 600; color: %s;" % ("#2f9e57" if works else "#e07a2f"))
+        self._models = models
+        self._fill_model()
+
+    def _fill_model(self) -> None:
+        now = self._get("model")
+        self.model.clear()
+        for key, label, group in self._models:
+            self.model.addItem(f"{label}  ({group.removesuffix('_old').capitalize()})", key)
+        if self.model.findData(now) < 0:  # its provider has not answered (yet)
+            self.model.addItem(now.split(":", 1)[-1], now)
+        self.model.setCurrentIndex(self.model.findData(now))
 
     # ---- the look of the bar ----
     def _look_tab(self) -> QWidget:

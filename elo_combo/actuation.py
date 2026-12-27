@@ -48,7 +48,7 @@ def setup_pointer() -> str:
     if subprocess.run(["pgrep", "-x", "ydotoold"], capture_output=True).returncode != 0:
         subprocess.run(["systemctl", "--user", "start", "ydotool"], capture_output=True)
         time.sleep(0.5)
-    out = subprocess.run(["qdbus6", "org.kde.KWin", "/org/kde/KWin/InputDevice",
+    out = subprocess.run([kwin.QDBUS, "org.kde.KWin", "/org/kde/KWin/InputDevice",
                           "org.kde.KWin.InputDeviceManager.devicesSysNames"], capture_output=True, text=True).stdout
     for dev in out.split():
         p = f"/org/kde/KWin/InputDevice/{dev}"

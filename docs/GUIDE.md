@@ -250,6 +250,14 @@ The folder names are Polish in both languages of the app.
 
 ## Models
 
+**⚙** > **Models** shows whether Claude, Codex and Ollama are connected and how. One is enough. **Check again** looks once more after
+you install something or sign in.
+
+- **Claude** works through the `claude` program. Choose there between your Claude account and your own API key. The key is kept in
+  KWallet, not in the settings file, and is given only to `claude`. When a key is chosen, elo_combo does not fall back to the account.
+- **Codex** works through the `codex` program, signed in with ChatGPT.
+- **Ollama** is found when it runs on this computer.
+
 Besides Claude, the model menu lists Codex models (needs the `codex` CLI signed in with ChatGPT)
 and models installed in a local Ollama. Codex runs through `codex app-server` with its tools
 switched off; the window's contents and screenshots go to OpenAI. With Ollama nothing leaves the computer.
@@ -308,7 +316,7 @@ keeps the action language and the way Claude Code is used. The parts that exist 
 | Voice (Parakeet, Apple Speech) | Double-tap Ctrl: records the mic with `pw-record`, transcribes with `handy --transcribe-file` (Handy's local model), sends the text. Tap Ctrl once to stop, Esc cancels. The mic goes off by itself after 2 minutes of silence (`dictation_silence_s`) or 10 minutes in all (`dictation_max_s`); the text then waits in the bar for Enter |
 
 Not ported: on-screen drawings (`arrow`, `box`, ... become text), the
-model-independent check for Send and Delete buttons, continuous conversation, OpenCode and API key providers.
+model-independent check for Send and Delete buttons, continuous conversation, OpenCode and other API key providers.
 
 ## Updating from hyperglide-linux
 

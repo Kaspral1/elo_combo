@@ -197,7 +197,7 @@ class Agent(QObject):
 
     # ---- worker thread ----
     def _session_setup(self) -> tuple:
-        return self.config.get("effort", "low"), self.config.get("custom_instructions", "")
+        return self.config.get("model"), self.config.get("effort", "low"), self.config.get("custom_instructions", ""), self.config.get("claude_login")
 
     def _session(self):
         if self.session is None:
@@ -414,9 +414,9 @@ class Agent(QObject):
                 win = self.target or {}
                 about = self.files.overview(" ".join((instruction, win.get("caption", ""), win.get("cls", ""), self._start_place())))
                 text = about + "\n\n" + text if about else text
+                text = prompt.with_history(text, [m for m in self.memory if not resume or m["instruction"] != instruction])
             else:
                 text = "\n\n".join(x for x in (self.files.inbox(news=True), text) if x)
-                text = prompt.with_history(text, [m for m in self.memory if not resume or m["instruction"] != instruction])
             acted = 0
             fails = 0
             for turn in itertools.count():
@@ -913,11 +913,11 @@ class Agent(QObject):
         log("INSTANT", acts)
         for kind, *a in acts:
             if kind == "app":
-                self.status.emit("Otwieram " + a[0])
+                self.status.emit(tr("Opening ", "Otwieram ") + a[0])
                 if not actuation.open_app_exact(a[0]):
                     return False  # nothing has run yet: the model takes over
             elif kind == "url":
-                self.status.emit("Otwieram " + a[0])
+                self.status.emit(tr("Opening ", "Otwieram ") + a[0])
                 actuation.open_target(a[0], None)
             else:
                 self._focus_target()
@@ -947,18 +947,6 @@ class Agent(QObject):
                     except (KeyError, TypeError):
                         pass  # _exec reports the bad target
         return step
-
-    def _return_to_place(self, task: dict) -> None:
-        if not task["url"].startswith("http"):
-            return
-        for left in (3, 2, 1, 0):  # after a crash the old browser needs a moment to let go of the profile
-            try:
-                return self.browser.open(task["url"])
-            except BrowserError:
-                self._check()
-                if not left:
-                    raise
-                time.sleep(1.5)
 
     def _go_to_start(self, macro: dict) -> None:
         steps = macro["steps"]
@@ -1192,6 +1180,18 @@ reply(true);
 class WebAgent(Agent):
     """The same loop on a separate background browser. It never touches the mouse, keyboard or windows."""
     WEB = True
+
+    def _return_to_place(self, task: dict) -> None:
+        if not task["url"].startswith("http"):
+            return
+        for left in (3, 2, 1, 0):  # after a crash the old browser needs a moment to let go of the profile
+            try:
+                return self.browser.open(task["url"])
+            except BrowserError:
+                self._check()
+                if not left:
+                    raise
+                time.sleep(1.5)
 
     def __init__(self, config: dict):
         super().__init__(config)

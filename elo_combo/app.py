@@ -16,7 +16,7 @@ from PyQt6.QtGui import QAction, QIcon
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from .lang import tr
-from . import a11y, access, actuation, capture, ctrl_tap, desktop, dictation, history, kwin, limits, macros, notes, phrases, providers, schedule, speech, workspace
+from . import a11y, access, actuation, apikey, capture, ctrl_tap, desktop, dictation, history, kwin, limits, macros, notes, phrases, providers, schedule, speech, workspace
 from .agent import Agent, WebAgent
 from .desktop import ACTION_ID, COMPONENT, PAUSE_ID, VOICE_ID
 from .settings import SettingsWindow
@@ -30,7 +30,7 @@ DEFAULTS = {"model": "sonnet", "effort": "low", "custom_instructions": "", "shor
             "pause_on_input": True, "quiet_s": 3, "pause_shortcut": "Ctrl+Alt+P", "dictation_mode": "record",
             "transcribe_command": "handy --transcribe-file", "dictation_command": "handy --toggle-transcription",
             "dictation_cancel": "handy --cancel", "dictation_silence_s": 120, "dictation_max_s": 600, "files_dir": "", "language": "auto",
-            "bar_opacity": 95, "on_top": True}
+            "bar_opacity": 95, "on_top": True, "claude_login": "account"}
 
 
 SEAL = os.path.expanduser("~/.local/share/elo_combo/access.json")  # permissions as last set by the user in the app
@@ -110,6 +110,7 @@ class Main(QObject):
         self.app = app
         self.cfg = load_config()
         save_config(self.cfg)
+        apikey.in_use = self.cfg["claude_login"] == "key"
         self.target: dict | None = None
         self.agent = Agent(self.cfg)
         self.web = WebAgent(self.cfg)  # works in its own browser, at the same time as self.agent
@@ -208,7 +209,7 @@ class Main(QObject):
                                                                                                                                                    "Notatki"), self.open_notes), (tr("Macros",
                                                                                                                                                                                  "Makra"), self._list_macros), (tr("Task browser: show and sign in",
                                                                                                                                                                                                                "Przeglądarka zadań: pokaż i zaloguj"), self._show_browser),
-                          (tr("Settings", "Ustawienia"), self.open_settings), (tr("Agent's permissions", "Uprawnienia agenta"), lambda: self.open_settings(1)),
+                          (tr("Settings", "Ustawienia"), self.open_settings), (tr("Agent's permissions", "Uprawnienia agenta"), lambda: self.open_settings(2)),
                           (tr("Quit", "Zakończ"), self.app.quit)):
             act = QAction(label, m)
             act.triggered.connect(fn)
@@ -369,6 +370,17 @@ class Main(QObject):
 
     def _prefs_saved(self) -> None:  # the agents read the same dict
         save_config(self.cfg)
+        login = self.cfg["claude_login"] == "key"
+        if login != apikey.in_use:
+            apikey.in_use = login
+            self._limits.pop("claude", None)  # an API key has no plan
+            self._show_limits()
+            self._read_limits()
+        if self.cfg["model"] != self.bar.model.current:
+            self.bar.model.current = self.cfg["model"]
+            self.bar.model.fill(self.bar.model._models)
+            self._show_limits()  # a running task keeps its model, the next one gets a new conversation
+            self._read_limits()
         self.input_act.setChecked(bool(self.cfg["pause_on_input"]))
         self.speak_act.setChecked(bool(self.cfg["speak"]))
         self.bar.set_opacity(self.cfg["bar_opacity"])
@@ -534,7 +546,7 @@ class Main(QObject):
     def _schedule(self, what: str, name: str = "", at=None, days=()) -> None:
         say = self.bar.show_message
         if what == "schedule_show":
-            return self.open_settings(2)
+            return self.open_settings(3)
         items = schedule.load()
         if what == "schedule_del":
             left = [s for s in items if phrases.fold(s["macro"]) != phrases.fold(name)]
@@ -585,7 +597,7 @@ class Main(QObject):
         elif r[0] == "web_show":
             self._show_browser()
         elif r[0] == "access_open":  # granting takes a click in the settings
-            self.open_settings(1)
+            self.open_settings(2)
         elif r[0] == "settings":
             self.open_settings()
         elif r[0] == "history":

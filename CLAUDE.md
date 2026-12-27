@@ -24,7 +24,7 @@ A running app keeps the old code until it is restarted.
 - `prompt.py`, `parser.py`: the action language given to the model and its parser
 - `perception.py`, `a11y.py`, `ocr.py`, `capture.py`: reading the screen
 - `actuation.py`, `kwin.py`, `browser.py`: input, window control, DevTools
-- `model.py`, `providers.py`: Claude CLI, Codex, Ollama; `limits.py`: plan limits and the list of Claude models
+- `model.py`, `providers.py`: Claude CLI, Codex, Ollama; `apikey.py`: the API key in KWallet; `limits.py`: plan limits and the list of Claude models
 - `lang.py`: the language of the app, `tr()`
 - `access.py`: app permissions, checked in code before every look and action
 - `phrases.py`, `macros.py`, `schedule.py`: what runs without the model

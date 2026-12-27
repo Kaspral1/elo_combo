@@ -29,7 +29,7 @@ def body_start(line: str) -> tuple[str, str] | None:
 
 VERBS = {"click", "move", "drag", "scroll", "type", "set", "key", "open", "wait", "look", "say", "history",
          "write", "append", "read", "files", "run", "keep", "confirm", "done", "arrow", "highlight", "box", "circle", "note", "draw", "clear"}
-TARGET = re.compile(r"^(#\d+|-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?)$")
+TARGET = re.compile(r"^(#\d+|-?\d{1,6}(?:\.\d+)?,-?\d{1,6}(?:\.\d+)?)$")  # no screen is a million pixels wide
 
 
 ESC = {"n": "\n", "t": "\t", '"': '"', "\\": "\\", "“": "“", "”": "”"}
@@ -100,6 +100,6 @@ def parse(line: str, body: str | None = None) -> Command | None:
                 c.args = ["change", max(5, min(int(float(parts[1])), 300)) if len(parts) > 1 else 120]
             else:
                 c.args = [max(0, min(int(float(parts[0])), 60000))] if parts else [500]
-        except ValueError:
+        except (ValueError, OverflowError):  # OverflowError: `wait inf`
             raise ParseError("wait needs milliseconds, or `wait change 120` with seconds")
     return c

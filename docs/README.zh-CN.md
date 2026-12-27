@@ -1,4 +1,8 @@
+<p align="center"><img src="images/banner.png" alt="elo_combo. Don't click. Just say it."></p>
+
 # elo_combo
+
+**不用点击，说出来就行。你说什么，电脑就做什么。**
 
 [English](../README.md) · [Polski](README.pl.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português (Brasil)](README.pt-BR.md) · **简体中文** · [日本語](README.ja.md)
 

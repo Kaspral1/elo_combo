@@ -1,4 +1,8 @@
+<p align="center"><img src="images/banner.png" alt="elo_combo. Don't click. Just say it."></p>
+
 # elo_combo
+
+**Nicht klicken. Einfach sagen. Dein Computer macht, was du sagst.**
 
 [English](../README.md) · [Polski](README.pl.md) · **Deutsch** · [Español](README.es.md) ·
 [Français](README.fr.md) · [Português (Brasil)](README.pt-BR.md) · [简体中文](README.zh-CN.md) ·

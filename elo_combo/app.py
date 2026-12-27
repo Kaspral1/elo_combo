@@ -43,13 +43,27 @@ def _write(path: str, data: dict) -> None:
     os.replace(path + ".tmp", path)
 
 
+def _set_aside(why: Exception) -> None:
+    """Keep a settings file that cannot be read: the defaults are about to be saved in its place."""
+    kept = CONFIG + time.strftime(".damaged-%Y%m%d-%H%M%S")
+    os.rename(CONFIG, kept)  # if even this fails, do not start: saving would destroy the file
+    print(f"{CONFIG}: {why}; kept as {kept}", file=sys.stderr)
+    load_notes.append(tr(f"The settings file could not be read, so the defaults are in use and app permissions were reset. Your file was kept as {kept}",
+                         f"Nie udało się odczytać pliku ustawień, więc działają domyślne, a zgody na aplikacje są wyzerowane. Twój plik został zachowany jako {kept}"))
+
+
 def load_config() -> dict:
     cfg = dict(DEFAULTS)
     try:
         with open(CONFIG) as f:
-            cfg.update(json.load(f))
-    except (OSError, ValueError):
+            found = json.load(f)
+        if not isinstance(found, dict):
+            raise ValueError("not a JSON object")
+        cfg.update(found)
+    except FileNotFoundError:
         pass
+    except (OSError, ValueError) as e:
+        _set_aside(e)
     cfg["access"] = {**access.DEFAULT, **(cfg.get("access") or {})}
     for k in ("allowed", "asked"):
         cfg["access"][k] = list(cfg["access"][k])

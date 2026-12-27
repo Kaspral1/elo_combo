@@ -8,6 +8,12 @@ Tell your Linux desktop what to do, by voice or text, and an AI model does it wi
 For KDE Plasma 6 on Wayland. Works with Claude, Codex or a local Ollama model. The interface is in
 English and Polish.
 
+
+
+https://github.com/user-attachments/assets/0eb356eb-e6ef-43c1-8f76-5b25180f318c
+
+
+
 <img src="docs/images/bar-question.png" width="700" alt="The bar during a task: elo_combo asks whether it may use Firefox">
 
 <img src="docs/images/bar-reply.png" width="700" alt="The bar after a task, with the answer">

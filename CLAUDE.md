@@ -24,7 +24,7 @@ A running app keeps the old code until it is restarted.
 - `prompt.py`, `parser.py`: the action language given to the model and its parser
 - `perception.py`, `a11y.py`, `ocr.py`, `capture.py`: reading the screen
 - `actuation.py`, `kwin.py`, `browser.py`: input, window control, DevTools
-- `model.py`, `providers.py`: Claude CLI, Codex, Ollama
+- `model.py`, `providers.py`: Claude CLI, Codex, Ollama; `limits.py`: plan limits and the list of Claude models
 - `lang.py`: the language of the app, `tr()`
 - `access.py`: app permissions, checked in code before every look and action
 - `phrases.py`, `macros.py`, `schedule.py`: what runs without the model
@@ -39,6 +39,7 @@ A running app keeps the old code until it is restarted.
 - Code, comments and commits are English; commits use `feat:`, `docs:` etc.
 - `README.md` is the original. After changing it, change `docs/README.*.md` too. Screenshots in `docs/images/` are English
   and show made-up data only.
+- The settings window keeps changes in `draft` until Apply. A new option goes through `_pref`/`_put` and reads with `_get`.
 - Agents run in worker threads. Reach the UI only through Qt signals.
 - Long waits in the agent must call `_check()`, or pause and stop will not work there.
 - Real input comes from ydotool: before testing on the desktop, check that no task is running.

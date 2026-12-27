@@ -135,6 +135,13 @@ The first tab has:
 when the microphone goes off, and the global shortcuts. Permissions
 and the schedule have their own tabs. The remaining options are in `config.json`.
 
+**Appearance** has the opacity of the bar's background (the text stays fully visible) and **Keep the bar above all windows**. Turned
+off, the bar is an ordinary window: others can cover it and it has its place on the taskbar. It comes forward when the agent asks
+something.
+
+Changes wait until you click **Apply**; the window says so and shows when they are saved. **Undo changes** drops them. Only the
+schedule is saved at once.
+
 ### Reading aloud
 
 Replies are read on this computer, without tokens or the internet. With [Piper](https://github.com/OHF-Voice/piper1-gpl)
@@ -311,6 +318,9 @@ Besides Claude, the model menu lists Codex models (needs the `codex` CLI signed 
 and models installed in a local Ollama. Codex runs through `codex app-server` with its tools
 switched off; the window's contents and screenshots go to OpenAI. With Ollama nothing leaves the computer.
 
+The menu lists every Claude model your account offers in the `claude` CLI, with older ones in a submenu. Long names are shortened
+in the bar; point at the name to see all of it.
+
 ## Windows without controls
 
 Firefox lists everything the agent needs without a screenshot: controls, fields, pictures and the text of the visible
@@ -327,6 +337,10 @@ Tesseract, in the language of the app when its data is installed, and offered as
 The bar shows tokens used by the current task and today (new input + output, cache reads
 separately). Hover it for a per-model breakdown and an estimate at API list prices. Daily totals
 are kept in `~/.local/state/elo_combo-usage.json`.
+
+The two rings in the bar show how much of your Claude or Codex plan is used: the outer one for the 5 hour limit, the inner one
+for the week. They turn yellow at 75% and red at 90%. Hover them to see when the limits reset, click to refresh. The numbers come from
+the `claude` and `codex` CLIs and use no tokens. With an API key or a local model the rings are hidden.
 
 ## Contributing
 

@@ -16,7 +16,7 @@ from PyQt6.QtGui import QAction, QIcon
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from .lang import tr
-from . import a11y, access, actuation, capture, ctrl_tap, desktop, dictation, history, kwin, macros, notes, phrases, providers, schedule, speech, workspace
+from . import a11y, access, actuation, capture, ctrl_tap, desktop, dictation, history, kwin, limits, macros, notes, phrases, providers, schedule, speech, workspace
 from .agent import Agent, WebAgent
 from .desktop import ACTION_ID, COMPONENT, PAUSE_ID, VOICE_ID
 from .settings import SettingsWindow
@@ -29,7 +29,8 @@ DEFAULTS = {"model": "sonnet", "effort": "low", "custom_instructions": "", "shor
             "check_s": 2, "max_steps": 80, "bar_pos": None, "screenshots": "auto", "shot_width": 1120, "commands": [], "speak": False, "voice": "", "claude_shortcut": "Ctrl+Alt+M",
             "pause_on_input": True, "quiet_s": 3, "pause_shortcut": "Ctrl+Alt+P", "dictation_mode": "record",
             "transcribe_command": "handy --transcribe-file", "dictation_command": "handy --toggle-transcription",
-            "dictation_cancel": "handy --cancel", "dictation_silence_s": 120, "dictation_max_s": 600, "files_dir": "", "language": "auto"}
+            "dictation_cancel": "handy --cancel", "dictation_silence_s": 120, "dictation_max_s": 600, "files_dir": "", "language": "auto",
+            "bar_opacity": 95, "on_top": True}
 
 
 SEAL = os.path.expanduser("~/.local/share/elo_combo/access.json")  # permissions as last set by the user in the app
@@ -102,6 +103,7 @@ class Main(QObject):
     _moved_sig = pyqtSignal(object)
     _claude_sig = pyqtSignal()
     _speech_sig = pyqtSignal()
+    _limits_sig = pyqtSignal(str, object)
 
     def __init__(self, app: QApplication):
         super().__init__()
@@ -122,7 +124,9 @@ class Main(QObject):
         self.notes: notes.NotesWindow | None = None
         self.history: history.HistoryWindow | None = None
         self._unseen = False  # a reply or error arrived while the bar was hidden
-        self.bar = Bar(self.cfg["model"], check_s=self.cfg["check_s"])
+        self.bar = Bar(self.cfg["model"], check_s=self.cfg["check_s"], opacity=self.cfg["bar_opacity"])
+        self._limits: dict[str, tuple[float, dict]] = {}  # provider: (when read, limits.read)
+        self._limits_busy: set[str] = set()
         self._check_timer = QTimer(self)
         self._check_timer.setSingleShot(True)
         self._check_timer.timeout.connect(self._check_saved)
@@ -136,6 +140,8 @@ class Main(QObject):
         self._clock.timeout.connect(self._tick)
         self._clock.start(15000)
         self._models_sig.connect(self.bar.set_models)
+        self._limits_sig.connect(self._limits_read)
+        self._read_limits()
         self._quiet_sig.connect(self._show_quiet)
         self._note_sig.connect(self._note_done)
         self._info_sig.connect(self.bar.show_message)
@@ -190,6 +196,7 @@ class Main(QObject):
         b.ready_clicked.connect(self._end_wait)
         b.resume_clicked.connect(self._on_resume)
         b.check_changed.connect(self._set_check)
+        b.limits_clicked.connect(lambda: self._read_limits(10))
         b.voice_cancel.connect(self._on_voice_cancel)
 
     def _tray(self) -> None:
@@ -229,7 +236,7 @@ class Main(QObject):
     # ---- the place of the bar ----
     def _place_bar(self, stay: bool = False) -> None:
         if not self.bar._dragging:
-            self._bg(lambda: kwin.place_bar(self.cfg["bar_pos"], stay))
+            self._bg(lambda: kwin.place_bar(self.cfg["bar_pos"], stay, self.cfg["on_top"]))
 
     def _bar_resized(self) -> None:
         if self.bar.isVisible() and (self.cfg["bar_pos"] or {}).get("edge") == "bottom":
@@ -269,6 +276,36 @@ class Main(QObject):
         save_config(self.cfg)
         self.agent.reconfigure(self.cfg)
         self.web.reconfigure(self.cfg)
+        self._show_limits()
+        self._read_limits()
+
+    # ---- limits of the plan ----
+    def _read_limits(self, older_than: float = 60) -> None:
+        """Ask again for the plan of the chosen model, unless it was read a moment ago."""
+        key = self.cfg["model"]
+        who = limits.provider(key)
+        if who == "ollama" or who in self._limits_busy or time.monotonic() - self._limits.get(who, (-1e9,))[0] < older_than:
+            return
+        self._limits_busy.add(who)
+
+        def work():
+            found = None
+            try:
+                found = limits.read(key)
+            except Exception as e:
+                print("limits:", e, file=sys.stderr)
+            self._limits_sig.emit(who, found)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _limits_read(self, who: str, found) -> None:
+        self._limits_busy.discard(who)
+        # after a failure the old numbers stay, and the next try waits like after a success
+        self._limits[who] = (time.monotonic(), found or self._limits.get(who, (0, None))[1])
+        self._show_limits()
+
+    def _show_limits(self) -> None:
+        key = self.cfg["model"]
+        self.bar.set_limits(self._limits.get(limits.provider(key), (0, None))[1], key)
 
     def _resumable(self):
         """The agent with an unfinished task; the later one when both have it."""
@@ -334,6 +371,9 @@ class Main(QObject):
         save_config(self.cfg)
         self.input_act.setChecked(bool(self.cfg["pause_on_input"]))
         self.speak_act.setChecked(bool(self.cfg["speak"]))
+        self.bar.set_opacity(self.cfg["bar_opacity"])
+        if self.bar.isVisible():
+            self._place_bar(stay=True)  # also makes it an ordinary window or one above the others
 
     def toggle_pause(self, on: bool | None = None) -> None:
         busy = [a for a in (self.agent, self.web) if a.busy]
@@ -452,6 +492,7 @@ class Main(QObject):
             self.settings.changed.connect(self._access_saved)
             self.settings.prefs_changed.connect(self._prefs_saved)
             self.settings.open_file.connect(self._open_config)
+            self.settings.opacity_preview.connect(self.bar.set_opacity)
         self.settings.open(tab if isinstance(tab, int) and not isinstance(tab, bool) else 0)
 
     def _show_browser(self) -> None:
@@ -467,6 +508,8 @@ class Main(QObject):
         b = self.web.browser
         if b.alive() and not self.web.busy and time.monotonic() - b.last_used > 600:
             self._bg(b.close)
+        if self.bar.isVisible():
+            self._read_limits(300)
         now = dt.datetime.now()
         for s in schedule.load():
             if not schedule.due(s, now):
@@ -669,6 +712,8 @@ class Main(QObject):
             self._unseen = True
             if not (self.agent.busy or self.web.busy):
                 self._return_bar()
+        elif kind in ("say", "error") and not self.cfg["on_top"]:
+            self._bg(lambda: kwin.call_bar(False))  # it may be covered
 
     def _return_bar(self) -> None:
         self._unseen = False
@@ -692,7 +737,7 @@ class Main(QObject):
 
         def settle():
             if not self.bar._dragging:
-                kwin.place_bar(self.cfg["bar_pos"])
+                kwin.place_bar(self.cfg["bar_pos"], on_top=self.cfg["on_top"])
             if active and active.get("id") and kwin.bar_active():
                 kwin.activate(active["id"])
         for ms in (60, 350):
@@ -952,6 +997,9 @@ class Main(QObject):
         self._place_bar()
         QTimer.singleShot(350, self._place_bar)  # the first call can run before KWin has mapped the window
         QTimer.singleShot(150, self.bar.focus_input)
+        if not self.cfg["on_top"]:  # it may be covered or minimized
+            QTimer.singleShot(150, lambda: self._bg(kwin.activate_bar))
+        self._read_limits()
         if getattr(self, "_voice_pending", False):
             self._voice_pending = False
             own = self.cfg.get("dictation_mode", "record") == "record"
@@ -983,6 +1031,8 @@ class Main(QObject):
         if self._asks:
             if not self.bar.isVisible():
                 self._show_bar()
+            elif not self.cfg["on_top"]:
+                self._bg(lambda: kwin.call_bar(True))
             self.bar.ask(*self._asks[0][1:])
 
     def _on_answer(self, what: str) -> None:
@@ -1002,6 +1052,7 @@ class Main(QObject):
 
     def _on_busy(self, agent, busy: bool) -> None:
         if not busy:
+            self._read_limits()
             self._drop_asks(agent)
             if agent.last_task:
                 self._last_done, agent.last_task = agent.last_task, None

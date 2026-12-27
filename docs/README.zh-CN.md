@@ -105,6 +105,10 @@ elo_combo settings # 权限和计划任务
 
 **Commands**（命令）中是你自定义的短语：用一句短语代表一个完整的请求。**Voice and shortcuts**（语音和快捷键）中有朗读回复、麦克风何时关闭以及全局快捷键。权限和计划任务有各自的选项卡。其余选项在 `config.json` 中。
 
+**Appearance**（外观）中有指令栏背景的不透明度（文字始终清晰可见）和 **Keep the bar above all windows**（始终置顶）。关闭置顶后，指令栏就是普通窗口：其他窗口可以遮住它，它也会出现在任务栏上。代理提问时，它会来到前面。
+
+更改要等你点击 **Apply** 后才生效；窗口会提示有未保存的更改，并显示何时已保存。**Undo changes** 会放弃更改。只有计划任务会立即保存。
+
 ### 朗读
 
 回复在本机朗读，不消耗 token，也不需要联网。安装 [Piper](https://github.com/OHF-Voice/piper1-gpl) 后声音比较自然；没有 Piper 时使用系统的 `spd-say`。朗读回复时，指令栏上的 **Silence**（静音，或 `elo_combo quiet`）会让这条回复停止朗读，任务继续进行。托盘菜单中的 **Read replies aloud**（朗读回复）可以彻底关闭朗读。elo_combo 在以下位置查找 Piper 语音，英语版应用使用 `en_*`，波兰语版使用 `pl_*`：
@@ -210,6 +214,8 @@ mkdir -p ~/.local/share/piper-tts/voices   # 从 huggingface.co/rhasspy/piper-vo
 
 除 Claude 外，模型菜单还列出 Codex 模型（需要用 ChatGPT 登录的 `codex` CLI）以及本地 Ollama 中安装的模型。Codex 通过 `codex app-server` 运行，其自带工具处于关闭状态；窗口内容和截图会发送给 OpenAI。使用 Ollama 时，任何数据都不会离开电脑。
 
+菜单会列出你的账户在 `claude` CLI 中可用的所有 Claude 模型，较旧的放在子菜单中。过长的名称在指令栏中会被缩短，将鼠标悬停在上面可查看全名。
+
 ## 没有控件的窗口
 
 Firefox 无需截图就能列出代理所需的一切：控件、输入框、图片以及页面可见部分的文本。它是执行桌面任务时更好的浏览器；基于 Chromium 的浏览器则需要从图像中读取。
@@ -219,6 +225,8 @@ Firefox 无需截图就能列出代理所需的一切：控件、输入框、图
 ## token 用量
 
 指令栏显示当前任务和今天已使用的 token（新输入 + 输出，缓存读取单独统计）。将鼠标悬停在上面可以查看按模型的明细，以及按 API 标价估算的费用。每日总量保存在 `~/.local/state/elo_combo-usage.json`。
+
+指令栏上的两个圆环显示 Claude 或 Codex 套餐的用量：外环是 5 小时限额，内环是每周限额。达到 75% 时变黄，达到 90% 时变红。将鼠标悬停可查看限额何时重置，点击可刷新。数字来自 `claude` 和 `codex` CLI，不消耗 token。使用 API 密钥或本地模型时不显示圆环。
 
 ## 参与贡献
 

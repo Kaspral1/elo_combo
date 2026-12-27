@@ -142,6 +142,13 @@ shortcuts** (voix et raccourcis) regroupe la lecture des réponses à voix haute
 raccourcis globaux. Les autorisations et la planification ont leurs propres onglets. Les autres options se trouvent
 dans `config.json`.
 
+**Appearance** contient l'opacité du fond de la barre (le texte reste entièrement visible) et **Keep the bar above all windows**.
+Désactivée, la barre est une fenêtre ordinaire : d'autres peuvent la couvrir et elle figure dans la barre des tâches. Elle passe au
+premier plan quand l'agent pose une question.
+
+Les modifications attendent que vous cliquiez sur **Apply** ; la fenêtre le signale et indique quand elles sont enregistrées. **Undo
+changes** les annule. Seule la planification est enregistrée aussitôt.
+
 ### Lecture à voix haute
 
 Les réponses sont lues sur cet ordinateur, sans tokens ni internet. Avec
@@ -347,6 +354,9 @@ Outre Claude, le menu des modèles liste les modèles Codex (nécessite la CLI `
 modèles installés dans un Ollama local. Codex fonctionne via `codex app-server` avec ses outils désactivés ; le contenu
 de la fenêtre et les captures d'écran sont envoyés à OpenAI. Avec Ollama, rien ne quitte l'ordinateur.
 
+Le menu affiche tous les modèles Claude que votre compte propose dans la CLI `claude`, les plus anciens dans un sous-menu. Les noms
+longs sont raccourcis dans la barre ; survolez-les pour voir le nom complet.
+
 ## Fenêtres sans contrôles
 
 Firefox liste tout ce dont l'agent a besoin sans capture d'écran : contrôles, champs, images et texte de la partie
@@ -364,6 +374,11 @@ capture d'écran. `"ocr": false` désactive cette fonction.
 La barre affiche les tokens utilisés par la tâche en cours et aujourd'hui (nouvelle entrée + sortie, lectures du cache
 à part). Survolez-la pour voir le détail par modèle et une estimation aux tarifs publics de l'API. Les totaux
 quotidiens sont conservés dans `~/.local/state/elo_combo-usage.json`.
+
+Les deux anneaux de la barre montrent la part utilisée de votre forfait Claude ou Codex : l'anneau extérieur pour la limite de
+5 heures, l'anneau intérieur pour la semaine. Ils deviennent jaunes à 75 % et rouges à 90 %. Survolez-les pour voir quand les limites se
+renouvellent, cliquez pour actualiser. Les chiffres viennent des CLI `claude` et `codex` et ne consomment aucun token. Avec une clé d'API
+ou un modèle local, il n'y a pas d'anneaux.
 
 ## Contribuer
 

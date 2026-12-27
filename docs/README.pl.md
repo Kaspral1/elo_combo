@@ -138,6 +138,12 @@ Karta **Komendy** zawiera Twoje własne frazy: krótka zastępuje całe poleceni
 odpowiedzi na głos, czas do wyłączenia mikrofonu i skróty globalne. Uprawnienia i harmonogram mają osobne karty. Pozostałe
 opcje są w `config.json`.
 
+Karta **Wygląd** ma krycie tła paska (tekst zostaje w pełni widoczny) i opcję **Pasek zawsze na wierzchu**. Po jej wyłączeniu
+pasek jest zwykłym oknem: inne okna mogą go zasłonić i widać go na pasku zadań. Wychodzi na wierzch, gdy agent o coś pyta.
+
+Zmiany czekają, aż klikniesz **Zastosuj**; okno o tym mówi i pokazuje, kiedy są zapisane. **Cofnij zmiany** je odrzuca. Od razu
+zapisuje się tylko harmonogram.
+
 ### Czytanie na głos
 
 Odpowiedzi są czytane na tym komputerze, bez tokenów i bez internetu. Z [Piperem](https://github.com/OHF-Voice/piper1-gpl)
@@ -324,6 +330,9 @@ Oprócz Claude w menu modeli są modele Codex (potrzebne jest narzędzie `codex`
 modele zainstalowane w lokalnej Ollama. Codex działa przez `codex app-server` z wyłączonymi narzędziami; zawartość
 okna i zrzuty ekranu trafiają do OpenAI. Z Ollama nic nie opuszcza komputera.
 
+Menu pokazuje wszystkie modele Claude, które Twoje konto ma w `claude` CLI, a starsze są w podmenu. Długie nazwy są na pasku
+skracane; całą zobaczysz po najechaniu kursorem.
+
 ## Okna bez kontrolek
 
 Firefox udostępnia wszystko, czego agent potrzebuje, bez zrzutu ekranu: kontrolki, pola, obrazy i tekst widocznej
@@ -340,6 +349,10 @@ Trwa to około 1 s na każde spojrzenie i pomija ikony oraz puste pola, dla któ
 Pasek pokazuje tokeny zużyte przez bieżące zadanie i dzisiaj (nowe wejściowe + wyjściowe, osobno odczyty z pamięci
 podręcznej). Po najechaniu kursorem zobaczysz podział na modele i szacunkowy koszt według cennika API. Dzienne sumy są
 zapisywane w `~/.local/state/elo_combo-usage.json`.
+
+Dwa kółka na pasku pokazują zużycie planu Claude lub Codex: zewnętrzne dla limitu 5 godzin, wewnętrzne dla tygodnia. Od 75% są
+żółte, od 90% czerwone. Po najechaniu kursorem zobaczysz, kiedy limity się odnowią, a kliknięcie je odświeża. Liczby pochodzą z `claude`
+i `codex` CLI i nie zużywają tokenów. Przy kluczu API i modelu lokalnym kółek nie ma.
 
 ## Współtworzenie
 

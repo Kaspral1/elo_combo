@@ -140,6 +140,12 @@ A primeira aba tem:
 **Voice and shortcuts** (voz e atalhos) tem a leitura das respostas em voz alta, o momento em que o microfone desliga
 e os atalhos globais. As permissões e o agendamento têm abas próprias. As demais opções estão em `config.json`.
 
+**Appearance** tem a opacidade do fundo da barra (o texto continua totalmente visível) e **Keep the bar above all windows**. Desligada,
+a barra é uma janela comum: outras podem cobri-la e ela aparece na barra de tarefas. Ela vem para a frente quando o agente pergunta algo.
+
+As alterações esperam até você clicar em **Apply**; a janela avisa e mostra quando elas foram salvas. **Undo changes** as descarta. Só o
+agendamento é salvo na hora.
+
 ### Leitura em voz alta
 
 As respostas são lidas neste computador, sem tokens nem internet. Com o [Piper](https://github.com/OHF-Voice/piper1-gpl),
@@ -331,6 +337,9 @@ Além do Claude, o menu de modelos lista os modelos do Codex (precisa da CLI `co
 modelos instalados em um Ollama local. O Codex roda através de `codex app-server` com as ferramentas dele desligadas; o
 conteúdo da janela e as capturas de tela vão para a OpenAI. Com o Ollama, nada sai do computador.
 
+O menu mostra todos os modelos do Claude que a sua conta oferece na CLI `claude`, com os mais antigos em um submenu. Nomes longos são
+encurtados na barra; passe o mouse sobre o nome para vê-lo inteiro.
+
 ## Janelas sem controles
 
 O Firefox lista tudo de que o agente precisa sem uma captura de tela: controles, campos, imagens e o texto da parte
@@ -347,6 +356,10 @@ cerca de 1 s por olhada e não capta ícones nem campos vazios, para os quais o 
 A barra mostra os tokens usados pela tarefa atual e hoje (entrada nova + saída, com as leituras de cache à parte). Passe
 o mouse sobre ela para ver o detalhamento por modelo e uma estimativa pelos preços de tabela da API. Os totais diários
 são guardados em `~/.local/state/elo_combo-usage.json`.
+
+Os dois anéis na barra mostram quanto do seu plano do Claude ou do Codex já foi usado: o externo para o limite de 5 horas, o interno
+para a semana. Eles ficam amarelos em 75% e vermelhos em 90%. Passe o mouse sobre eles para ver quando os limites são renovados e clique
+para atualizar. Os números vêm das CLIs `claude` e `codex` e não gastam tokens. Com uma chave de API ou um modelo local não há anéis.
 
 ## Como contribuir
 

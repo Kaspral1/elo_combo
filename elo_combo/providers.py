@@ -15,6 +15,7 @@ import subprocess
 import threading
 import time
 
+from . import limits
 from .lang import tr
 from .model import ClaudeSession, ModelError, _env
 
@@ -31,20 +32,24 @@ def create(key: str, effort: str, system_prompt: str):
     return ClaudeSession(key, effort, system_prompt)
 
 
-def discover() -> list[tuple[str, str]]:
-    """Codex and Ollama models usable now: [(key, label)]. Slow (seconds): call from a worker thread."""
+def discover() -> list[tuple[str, str, str]]:
+    """Models usable now: [(key, label, group)]. Slow (seconds): call from a worker thread."""
     out = []
+    try:
+        out += limits.claude_models()
+    except (ModelError, OSError):
+        pass
     try:
         s = CodexSession("", "low", "")
         try:
-            out += [("codex:" + m, "Codex " + label) for m, label in s.models()]
+            out += [("codex:" + m, label, "codex") for m, label in s.models()]
         finally:
             s.stop()
     except (ModelError, OSError):
         pass
     try:
         for m in _ollama_get("/api/tags").get("models", []):
-            out.append(("ollama:" + m["name"], tr("Local ", "Lokalny ") + m["name"].split("/")[-1].removesuffix(":latest")))
+            out.append(("ollama:" + m["name"], m["name"].split("/")[-1].removesuffix(":latest"), "ollama"))
     except (OSError, ValueError, http.client.HTTPException):
         pass
     return out
@@ -174,6 +179,11 @@ class CodexSession:
             self._start()
         data = self._request("model/list", {"includeHidden": False}).get("data") or []
         return [(m.get("model") or m["id"], m.get("displayName") or m["id"]) for m in data]
+
+    def limits(self) -> dict:
+        if not self.alive():
+            self._start()
+        return self._request("account/rateLimits/read", {})
 
     def _open_thread(self) -> None:
         cfg = self._request("config/read", {}).get("config")

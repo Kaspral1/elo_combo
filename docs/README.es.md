@@ -140,6 +140,13 @@ La primera pestaña contiene:
 y atajos) reúne la lectura de las respuestas en voz alta, cuándo se apaga el micrófono y los atajos globales. Los permisos
 y la programación tienen sus propias pestañas. El resto de opciones está en `config.json`.
 
+**Appearance** tiene la opacidad del fondo de la barra (el texto sigue siendo totalmente visible) y **Keep the bar above all windows**.
+Si la desactivas, la barra es una ventana normal: otras pueden taparla y aparece en la barra de tareas. Pasa al frente cuando el agente
+pregunta algo.
+
+Los cambios esperan hasta que pulses **Apply**; la ventana lo indica y muestra cuándo se han guardado. **Undo changes** los descarta.
+Solo la programación se guarda al momento.
+
 ### Lectura en voz alta
 
 Las respuestas se leen en este equipo, sin tokens ni internet. Con [Piper](https://github.com/OHF-Voice/piper1-gpl)
@@ -337,6 +344,9 @@ Además de Claude, el menú de modelos muestra los modelos de Codex (requiere la
 ChatGPT) y los modelos instalados en un Ollama local. Codex funciona a través de `codex app-server` con sus herramientas
 desactivadas; el contenido de la ventana y las capturas de pantalla se envían a OpenAI. Con Ollama nada sale del equipo.
 
+El menú muestra todos los modelos de Claude que tu cuenta ofrece en la CLI `claude`, con los antiguos en un submenú. Los nombres
+largos se acortan en la barra; pasa el ratón por encima para ver el nombre completo.
+
 ## Ventanas sin controles
 
 Firefox enumera todo lo que el agente necesita sin captura de pantalla: controles, campos, imágenes y el texto de la parte
@@ -354,6 +364,10 @@ captura de pantalla. `"ocr": false` lo desactiva.
 La barra muestra los tokens usados por la tarea actual y los de hoy (entrada nueva + salida, las lecturas de caché por
 separado). Pasa el puntero por encima para ver un desglose por modelo y una estimación según los precios de lista de la
 API. Los totales diarios se guardan en `~/.local/state/elo_combo-usage.json`.
+
+Los dos anillos de la barra muestran cuánto has usado de tu plan de Claude o Codex: el exterior, del límite de 5 horas; el interior,
+del semanal. Se ponen amarillos al 75 % y rojos al 90 %. Pasa el ratón por encima para ver cuándo se renuevan los límites y haz clic para
+actualizarlos. Los números vienen de las CLI `claude` y `codex` y no gastan tokens. Con una clave de API o un modelo local no hay anillos.
 
 ## Contribuir
 

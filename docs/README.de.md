@@ -142,6 +142,13 @@ Der erste Tab enthält:
 das Vorlesen der Antworten, wann sich das Mikrofon abschaltet, und die globalen Tastenkürzel. Berechtigungen und Zeitplan
 haben eigene Tabs. Die übrigen Optionen stehen in `config.json`.
 
+**Appearance** enthält die Deckkraft des Leistenhintergrunds (der Text bleibt voll sichtbar) und **Keep the bar above all windows**.
+Ausgeschaltet ist die Leiste ein gewöhnliches Fenster: Andere Fenster können sie verdecken, und sie erscheint in der Fensterleiste. Sie
+kommt nach vorn, wenn der Agent etwas fragt.
+
+Änderungen warten, bis du auf **Apply** klickst; das Fenster weist darauf hin und zeigt, wann sie gespeichert sind. **Undo changes**
+verwirft sie. Nur der Zeitplan wird sofort gespeichert.
+
 ### Vorlesen
 
 Antworten werden auf diesem Computer vorgelesen, ohne Tokens und ohne Internet. Mit
@@ -335,6 +342,9 @@ Neben Claude listet das Modellmenü Codex-Modelle (benötigt die mit ChatGPT ang
 Ollama installierte Modelle auf. Codex läuft über `codex app-server` mit abgeschalteten Tools; der Inhalt des Fensters und
 Screenshots gehen an OpenAI. Mit Ollama verlässt nichts den Computer.
 
+Das Menü zeigt alle Claude-Modelle, die dein Konto in der `claude` CLI anbietet, ältere in einem Untermenü. Lange Namen werden in
+der Leiste gekürzt; den ganzen Namen siehst du, wenn du mit der Maus darauf zeigst.
+
 ## Fenster ohne Bedienelemente
 
 Firefox listet alles auf, was der Agent ohne Screenshot braucht: Bedienelemente, Felder, Bilder und den Text des
@@ -352,6 +362,11 @@ dauert etwa 1 s pro Blick und übersieht Symbole und leere Felder, für die das 
 Die Leiste zeigt die Tokens, die die aktuelle Aufgabe und der heutige Tag verbraucht haben (neuer Input + Output,
 Cache-Lesezugriffe separat). Fahre mit der Maus darüber, um eine Aufschlüsselung pro Modell und eine Schätzung nach den
 API-Listenpreisen zu sehen. Die Tagessummen werden in `~/.local/state/elo_combo-usage.json` gespeichert.
+
+Die zwei Ringe in der Leiste zeigen, wie viel deines Claude- oder Codex-Plans verbraucht ist: der äußere für das 5-Stunden-Limit,
+der innere für die Woche. Ab 75 % werden sie gelb, ab 90 % rot. Zeige mit der Maus darauf, um zu sehen, wann die Limits zurückgesetzt
+werden; ein Klick aktualisiert sie. Die Zahlen kommen aus den CLIs `claude` und `codex` und verbrauchen keine Tokens. Mit einem
+API-Schlüssel oder einem lokalen Modell gibt es keine Ringe.
 
 ## Mitwirken
 

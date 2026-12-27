@@ -1,17 +1,20 @@
-"""Settings window: how the agent works, app permissions and the schedule of macros."""
+"""Settings window: how the agent works, app permissions and the schedule of macros.
+
+Changes are kept in `draft` until the user clicks Apply. Only the schedule is saved at once, with its own buttons.
+"""
 from __future__ import annotations
 
 import datetime as dt
 import threading
 
-from PyQt6.QtCore import Qt, QTime, QTimer, pyqtSignal
+from PyQt6.QtCore import Qt, QTime, pyqtSignal
 from PyQt6.QtGui import QKeySequence
 from PyQt6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QKeySequenceEdit, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                             QPlainTextEdit, QPushButton, QRadioButton, QTabWidget, QTableWidget,
+                             QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QSlider, QTabWidget, QTableWidget,
                              QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget)
 
 from .lang import tr
-from . import access, desktop, kwin, lang, macros, schedule, speech
+from . import access, desktop, kwin, lang, macros, schedule, speech, ui
 
 LANGUAGES = [("auto", tr("The language of the system", "Język systemu")), ("en", "English"), ("pl", "Polski")]
 STEPS = [(40, tr("40 steps", "40 kroków")), (80, tr("80 steps", "80 kroków")), (150, tr("150 steps", "150 kroków")), (300, tr("300 steps", "300 kroków")), (0, tr("No limit", "Bez ograniczeń"))]
@@ -24,7 +27,8 @@ SILENCE = [(15, "15 s"), (30, "30 s"), (60, "1 min"), (120, "2 min"), (300, "5 m
 
 class SettingsWindow(QWidget):
     changed = pyqtSignal()        # permissions
-    prefs_changed = pyqtSignal()  # the first tab
+    prefs_changed = pyqtSignal()  # everything else
+    opacity_preview = pyqtSignal(int)
     open_file = pyqtSignal()
     _apps = pyqtSignal(list)
 
@@ -35,9 +39,8 @@ class SettingsWindow(QWidget):
         self.setWindowTitle(tr("elo_combo settings", "Ustawienia elo_combo"))
         self.resize(600, 560)
         self.tabs = QTabWidget()
-        self._save_timer = QTimer(self)
-        self._save_timer.setSingleShot(True)
-        self._save_timer.timeout.connect(self.prefs_changed.emit)
+        # config key: new value. Also "access.mode", "access.terminals", "access.add", "access.remove" and "autostart"
+        self.draft: dict = {}
         self._choices: dict[str, tuple[QComboBox, list]] = {}
         self._switches: dict[str, QCheckBox] = {}
         self.tabs.addTab(self._general_tab(), tr("General", "Ogólne"))
@@ -45,18 +48,29 @@ class SettingsWindow(QWidget):
         self.tabs.addTab(self._schedule_tab(), tr("Schedule", "Harmonogram"))
         self.tabs.addTab(self._commands_tab(), tr("Commands", "Komendy"))
         self.tabs.addTab(self._voice_tab(), tr("Voice and shortcuts", "Głos i skróty"))
+        self.tabs.addTab(self._look_tab(), tr("Appearance", "Wygląd"))
         root = QVBoxLayout(self)
         root.addWidget(self.tabs)
+        self.state = QLabel("")
+        self.state.setWordWrap(True)
+        root.addWidget(self.state)
         row = QHBoxLayout()
         f = QPushButton(tr("Other settings (file)", "Pozostałe ustawienia (plik)"))
         f.clicked.connect(self.open_file.emit)
         close = QPushButton(tr("Close", "Zamknij"))
         close.clicked.connect(self.close)
+        self.undo = QPushButton(tr("Undo changes", "Cofnij zmiany"))
+        self.undo.clicked.connect(self.discard)
+        self.apply_btn = QPushButton(tr("Apply", "Zastosuj"))
+        self.apply_btn.clicked.connect(self.apply)
         row.addWidget(f)
         row.addStretch(1)
+        row.addWidget(self.undo)
+        row.addWidget(self.apply_btn)
         row.addWidget(close)
         root.addLayout(row)
         self._apps.connect(self._fill_running)
+        self._mark()
 
     def open(self, tab: int = 0) -> None:
         self.reload()
@@ -67,10 +81,84 @@ class SettingsWindow(QWidget):
         threading.Thread(target=self._find_running, daemon=True).start()
 
     def closeEvent(self, e) -> None:
-        if self._save_timer.isActive():
-            self._save_timer.stop()
-            self.prefs_changed.emit()
+        self.setFocus()  # ends typing in a field, so that it counts
+        if self.draft:
+            q = QMessageBox(QMessageBox.Icon.Question, self.windowTitle(), tr("Save the changes?", "Zapisać zmiany?"), parent=self)
+            save = q.addButton(tr("Save", "Zapisz"), QMessageBox.ButtonRole.AcceptRole)
+            drop = q.addButton(tr("Don't save", "Nie zapisuj"), QMessageBox.ButtonRole.DestructiveRole)
+            stay = q.addButton(tr("Cancel", "Anuluj"), QMessageBox.ButtonRole.RejectRole)
+            q.setDefaultButton(save)
+            q.setEscapeButton(stay)
+            q.exec()
+            if q.clickedButton() is drop:
+                self.discard()
+            elif q.clickedButton() is not save or not self.apply():
+                return e.ignore()
+        self._mark()
         super().closeEvent(e)
+
+    # ---- changes wait here for Apply ----
+    def _put(self, key: str, value, now) -> None:
+        if value == now:
+            self.draft.pop(key, None)
+        else:
+            self.draft[key] = value
+        self._mark()
+
+    def _get(self, key: str):
+        return self.draft.get(key, self.cfg.get(key))
+
+    def _mark(self, note: str = "", bad: bool = False) -> None:
+        """Show whether something waits to be saved."""
+        n = len(self.draft)
+        text = note or (tr("Unsaved changes. Click Apply to use them.", "Niezapisane zmiany. Kliknij Zastosuj, żeby zaczęły działać.") if n else "")
+        self.state.setText(text)
+        self.state.setStyleSheet("font-weight: 600; color: %s;" % ("#e5484d" if bad else "#e07a2f" if n else "#2f9e57"))
+        self.undo.setEnabled(bool(n))
+        self.apply_btn.setStyleSheet("QPushButton { background: #ff8a3d; color: #1a1a1a; font-weight: 600; padding: 5px 14px; border-radius: 5px; }" if n else "")
+        self.setWindowTitle(tr("elo_combo settings", "Ustawienia elo_combo") + (" •" if n else ""))
+
+    def discard(self) -> None:
+        self.draft.clear()
+        self.reload()
+        self.opacity_preview.emit(int(self.cfg["bar_opacity"]))
+        self._mark(tr("The changes were undone.", "Cofnięto zmiany."))
+
+    def apply(self) -> bool:
+        """False: something could not be saved and still waits."""
+        self.setFocus()
+        if not self.draft:
+            self._mark(tr("There is nothing to save.", "Nie ma nic do zapisania."))
+            return True
+        if (self.draft.get("access.mode") == "full" or self.draft.get("access.terminals") or self.draft.get("access.add")) and not self._by_user():
+            self._mark(tr("Not saved: the agent clicked at the same moment. Click Apply again.",
+                          "Nie zapisano: w tej samej chwili klikał agent. Kliknij Zastosuj jeszcze raz."), bad=True)
+            return False
+        d, self.draft = self.draft, {}
+        taken = []
+        for key in [k for k in d if k in desktop.SHORTCUTS]:
+            if not desktop.set_shortcut(desktop.SHORTCUTS[key][0], d[key]):
+                taken.append(d.pop(key))
+        if "autostart" in d:
+            desktop.set_autostart(d.pop("autostart"))
+        a = self.cfg["access"]
+        rights = {k: d.pop(k) for k in list(d) if k.startswith("access.")}
+        for k in ("mode", "terminals"):
+            a[k] = rights.get("access." + k, a[k])
+        gone = rights.get("access.remove", set())
+        a["allowed"] = [c for c in a["allowed"] if c not in gone]
+        a["allowed"] += sorted(rights.get("access.add", set()) - set(a["allowed"]))
+        self.cfg.update(d)
+        self.prefs_changed.emit()
+        if rights:
+            self.changed.emit()
+        self.reload()
+        if taken:
+            self._mark(tr(f"Saved, except for the shortcut {', '.join(taken)}: another program uses it. The previous one stays.",
+                          f"Zapisano oprócz skrótu {', '.join(taken)}: używa go inny program. Zostaje poprzedni."), bad=True)
+            return False
+        self._mark(tr("✓ Saved", "✓ Zapisano"))
+        return True
 
     def reload(self) -> None:
         self._fill_general()
@@ -78,6 +166,7 @@ class SettingsWindow(QWidget):
         self._fill_keys()
         self._fill_access()
         self._fill_schedule()
+        self._fill_look()
 
     def _rows(self, form: QFormLayout) -> tuple:
         def choice(key: str, label: str, options: list, tip: str) -> None:
@@ -107,7 +196,7 @@ class SettingsWindow(QWidget):
         self.restart.setWordWrap(True)
         self.restart.hide()
         form.addRow(self.restart)
-        self._choices["language"][0].activated.connect(lambda _: self.restart.setVisible(lang.pick(self.cfg["language"]) != lang.LANG))
+        self._choices["language"][0].activated.connect(lambda _: self.restart.setVisible(lang.pick(self._get("language")) != lang.LANG))
         choice("max_steps", tr("Step limit for one task:", "Limit kroków w zadaniu:"), STEPS,
                tr("The agent stops after this many steps, and the task can be resumed. Waiting does not count as a step.",
                   "Po tylu krokach agent się zatrzymuje, a zadanie można wznowić. Czekanie nie liczy się jako krok."))
@@ -129,7 +218,7 @@ class SettingsWindow(QWidget):
         choice("shot_width", tr("Screenshot size:", "Rozmiar zrzutów:"), SHOT_WIDTH, tr("The model can ask for one detailed screenshot when it has to read small details.",
                                                                 "Model może poprosić o jeden dokładny zrzut, gdy musi odczytać szczegóły."))
         self.boot = QCheckBox(tr("Start elo_combo with the system", "Uruchamiaj elo_combo razem z systemem"))
-        self.boot.clicked.connect(desktop.set_autostart)
+        self.boot.clicked.connect(lambda on: self._put("autostart", on, desktop.autostart()))
         form.addRow(self.boot)
         v.addLayout(form)
         v.addWidget(QLabel(tr("Standing instructions for the agent (from the next task on):", "Stałe wskazówki dla agenta (od następnego zadania):")))
@@ -141,13 +230,12 @@ class SettingsWindow(QWidget):
         return w
 
     def _pref(self, key: str, value) -> None:
-        self.cfg[key] = value
-        self._save_timer.start(500)
+        self._put(key, value, speech.pick(self.cfg["voice"]) if key == "voice" else self.cfg.get(key))
 
     def _fill_general(self) -> None:
-        self.boot.setChecked(desktop.autostart())
+        self.boot.setChecked(self.draft.get("autostart", desktop.autostart()))
         for key, (c, options) in self._choices.items():
-            now = speech.pick(self.cfg["voice"]) if key == "voice" else self.cfg.get(key)
+            now = speech.pick(self._get("voice")) if key == "voice" else self._get(key)
             c.clear()
             for value, label in options:
                 c.addItem(label, value)
@@ -155,11 +243,54 @@ class SettingsWindow(QWidget):
                 c.addItem(str(now), now)
             c.setCurrentIndex(c.findData(now))
         for key, c in self._switches.items():
-            c.setChecked(bool(self.cfg.get(key)))
-        if self.custom.toPlainText().strip() != self.cfg.get("custom_instructions", ""):
+            c.setChecked(bool(self._get(key)))
+        if self.custom.toPlainText().strip() != (self._get("custom_instructions") or ""):
             self.custom.blockSignals(True)
-            self.custom.setPlainText(self.cfg.get("custom_instructions", ""))
+            self.custom.setPlainText(self._get("custom_instructions") or "")
             self.custom.blockSignals(False)
+
+    # ---- the look of the bar ----
+    def _look_tab(self) -> QWidget:
+        w = QWidget()
+        v = QVBoxLayout(w)
+        form = QFormLayout()
+        row = QHBoxLayout()
+        self.opacity = QSlider(Qt.Orientation.Horizontal)
+        self.opacity.setRange(ui.MIN_OPACITY, 100)
+        self.opacity.setPageStep(5)
+        self.opacity_label = QLabel("")
+        self.opacity_label.setMinimumWidth(44)
+        self.opacity.valueChanged.connect(self._opacity_moved)
+        row.addWidget(self.opacity, 1)
+        row.addWidget(self.opacity_label)
+        form.addRow(tr("Bar background:", "Krycie tła paska:"), row)
+        note = QLabel(tr("Less is more transparent. The text and the buttons stay fully visible. The bar shows the change at once, Apply keeps it.",
+                         "Im mniej, tym bardziej przezroczyste. Tekst i przyciski zostają w pełni widoczne. Pasek od razu pokazuje zmianę, "
+                      "a Zastosuj ją zapisuje."))
+        note.setWordWrap(True)
+        form.addRow(note)
+        _, switch = self._rows(form)
+        switch("on_top", tr("Keep the bar above all windows", "Pasek zawsze na wierzchu"))
+        note = QLabel(tr("When off, the bar is an ordinary window: other windows can cover it and it has its place on the taskbar. "
+                         "It comes forward when the agent asks a question.",
+                         "Po wyłączeniu pasek jest zwykłym oknem: inne okna mogą go zasłonić i widać go na pasku zadań. "
+                      "Wychodzi na wierzch, gdy agent o coś pyta."))
+        note.setWordWrap(True)
+        form.addRow(note)
+        v.addLayout(form)
+        v.addStretch(1)
+        return w
+
+    def _opacity_moved(self, percent: int) -> None:
+        self.opacity_label.setText(f"{percent}%")
+        self.opacity_preview.emit(percent)
+        self._pref("bar_opacity", percent)
+
+    def _fill_look(self) -> None:
+        self.opacity.blockSignals(True)
+        self.opacity.setValue(int(self._get("bar_opacity")))
+        self.opacity.blockSignals(False)
+        self.opacity_label.setText(f"{self.opacity.value()}%")
 
     # ---- the user's own commands ----
     def _commands_tab(self) -> QWidget:
@@ -216,7 +347,7 @@ class SettingsWindow(QWidget):
     def _fill_commands(self) -> None:
         self.commands.blockSignals(True)
         self.commands.setRowCount(0)
-        for c in self.cfg["commands"]:
+        for c in self._get("commands"):
             self._command_row(c["say"], c["do"])
         self.commands.blockSignals(False)
 
@@ -231,7 +362,7 @@ class SettingsWindow(QWidget):
                                                      "Działa na tym komputerze, bez internetu i bez tokenów."))
         test = QPushButton(tr("Listen to the voice", "Posłuchaj głosu"))
         test.clicked.connect(lambda: threading.Thread(target=speech.say, args=(tr("Hello, this is how the agent's replies sound.",
-                                                                                  "Cześć, tak brzmią odpowiedzi agenta."), self.cfg["voice"]),
+                                                                                  "Cześć, tak brzmią odpowiedzi agenta."), self._get("voice")),
                                                       daemon=True).start())
         form.addRow(test)
         choice("dictation_silence_s", tr("Turn the microphone off after silence:", "Wyłącz mikrofon po ciszy:"), SILENCE, tr("The text then waits in the bar for Enter.",
@@ -259,21 +390,19 @@ class SettingsWindow(QWidget):
         action, edit = desktop.SHORTCUTS[key][0], self._keys[key]
         spec, old = edit.keySequence().toString(), desktop.shortcut(action)
         if spec == old:
-            return
+            return self._put(key, spec, old)
         if spec and not desktop.has_modifier(spec):
             self.key_note.setText(tr("A shortcut needs Ctrl, Alt or Meta, or an ordinary key would stop working.",
                                      "Skrót potrzebuje Ctrl, Alt lub Meta, inaczej przestałby działać zwykły klawisz."))
-        elif desktop.set_shortcut(action, spec):
-            self.key_note.setText(tr(f"Saved: {spec}", f"Zapisane: {spec}") if spec else tr("The shortcut is off.", "Skrót wyłączony."))
-            return self._pref(key, spec)
         else:
-            self.key_note.setText(tr(f"{spec} is already used by another program. The previous shortcut stays.",
-                                     f"{spec} jest już zajęty przez inny program. Zostaje poprzedni skrót."))
+            return self._put(key, spec, old)
+        self.draft.pop(key, None)
+        self._mark()
         edit.setKeySequence(QKeySequence(old))
 
     def _fill_keys(self) -> None:
         for key, (action, _) in desktop.SHORTCUTS.items():
-            self._keys[key].setKeySequence(QKeySequence(desktop.shortcut(action)))
+            self._keys[key].setKeySequence(QKeySequence(self.draft.get(key, desktop.shortcut(action))))
             self._keys[key].findChild(QLineEdit).setPlaceholderText(tr("none", "brak"))  # Qt puts its English text back each time
 
     # ---- access ----
@@ -324,16 +453,25 @@ class SettingsWindow(QWidget):
         return w
 
     def _set(self, key: str, value) -> None:
-        a = self.cfg["access"]
-        wider = value == "full" or key == "terminals" and value or key == "allowed" and set(value) - set(a["allowed"])
+        now = self.cfg["access"]
+        wider = value == "full" or key == "terminals" and value or key == "allowed" and set(value) - set(self._access()["allowed"])
         if wider and not self._by_user():
             return self._fill_access()
-        self.cfg["access"][key] = value
-        self.changed.emit()
+        if key == "allowed":  # only the difference: a question on the bar may add an app meanwhile
+            self._put("access.add", set(value) - set(now["allowed"]), set())
+            self._put("access.remove", set(now["allowed"]) - set(value), set())
+        else:
+            self._put("access." + key, value, now[key])
         self._fill_access()
 
+    def _access(self) -> dict:
+        """The permissions as they will be after Apply."""
+        a, d = self.cfg["access"], self.draft
+        return {"mode": d.get("access.mode", a["mode"]), "terminals": d.get("access.terminals", a["terminals"]),
+                "allowed": sorted((set(a["allowed"]) | d.get("access.add", set())) - d.get("access.remove", set()))}
+
     def _fill_access(self) -> None:
-        a = self.cfg["access"]
+        a = self._access()
         self.full_mode.setChecked(a["mode"] == "full")
         self.ask_mode.setChecked(a["mode"] != "full")
         self.box.setEnabled(a["mode"] != "full")
@@ -361,7 +499,7 @@ class SettingsWindow(QWidget):
     def _fill_running(self, found: list) -> None:
         self.running.clear()
         for c, why in found:
-            if c not in self.cfg["access"]["allowed"]:
+            if c not in self._access()["allowed"]:
                 self.running.addItem(access.label(c) + (f"  ({why})" if why else ""), c)
         self.running.setCurrentIndex(0 if self.running.count() and "(" in self.running.itemText(0) else -1)
         self.running.lineEdit().setPlaceholderText(tr("Choose or type an app", "Wybierz lub wpisz aplikację"))
@@ -369,14 +507,14 @@ class SettingsWindow(QWidget):
     def _add_app(self) -> None:
         at = self.running.findText(self.running.currentText().strip(), Qt.MatchFlag.MatchFixedString)
         c = self.running.itemData(at) if at >= 0 else None
-        if c and c not in self.cfg["access"]["allowed"]:
-            self._set("allowed", [*self.cfg["access"]["allowed"], c])
+        if c and c not in self._access()["allowed"]:
+            self._set("allowed", [*self._access()["allowed"], c])
             self._refresh_apps()
 
     def _remove_app(self) -> None:
         gone = {it.data(Qt.ItemDataRole.UserRole) for it in self.allowed.selectedItems()}
         if gone:
-            self._set("allowed", [x for x in self.cfg["access"]["allowed"] if x not in gone])
+            self._set("allowed", [x for x in self._access()["allowed"] if x not in gone])
             self._refresh_apps()
 
     # ---- schedule ----
@@ -440,16 +578,21 @@ class SettingsWindow(QWidget):
                 s["enabled"] = it.checkState() == Qt.CheckState.Checked
                 if s["enabled"]:  # don't run at once for a time that has passed today
                     s["last"] = schedule.new(s["macro"], s["time"], s["days"], dt.datetime.now())["last"]
+        self._store(items)
+
+    def _store(self, items: list) -> None:
         schedule.store(items)
+        if not self.draft:
+            self._mark(tr("✓ Schedule saved", "✓ Zapisano harmonogram"))
 
     def _remove_plan(self) -> None:
         it = self.plan.currentItem()
         if it:
-            schedule.store([s for s in schedule.load() if s["id"] != it.data(Qt.ItemDataRole.UserRole)])
+            self._store([s for s in schedule.load() if s["id"] != it.data(Qt.ItemDataRole.UserRole)])
             self._fill_schedule()
 
     def _add_plan(self) -> None:
         days = [i for i, c in enumerate(self.days) if c.isChecked()]
         if days and self.macro.currentText():
-            schedule.store([*schedule.load(), schedule.new(self.macro.currentText(), self.time.time().toString("HH:mm"), days)])
+            self._store([*schedule.load(), schedule.new(self.macro.currentText(), self.time.time().toString("HH:mm"), days)])
             self._fill_schedule()

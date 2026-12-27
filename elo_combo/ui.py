@@ -4,17 +4,21 @@ from __future__ import annotations
 import html
 import time
 
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QPainter, QPainterPath, QKeyEvent
-from PyQt6.QtWidgets import (QApplication, QComboBox, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QSlider, QTextBrowser, QVBoxLayout, QWidget)
+from PyQt6.QtCore import QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QActionGroup, QColor, QPainter, QPainterPath, QPen, QKeyEvent
+from PyQt6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QSlider, QTextBrowser, QVBoxLayout, QWidget)
 
 from .lang import tr
-from . import usage
+from . import limits, usage
 
-MODELS = [("sonnet", "Sonnet"), ("haiku", tr("Haiku (fast)", "Haiku (szybki)")), ("claude-opus-5-5", "Opus 5.5"),
-          ("claude-opus-5-6", "Opus 5.6")]
+# until the claude command has said which models the account has
+MODELS = [("claude-opus-5-6", "Opus 5.6", "claude"), ("sonnet", "Sonnet", "claude"), ("haiku", "Haiku", "claude"),
+          ("claude-opus-5-5", "Opus 5.5", "claude_old")]
+GROUPS = [("claude", ""), ("claude_old", tr("Older Claude", "Starsze Claude")), ("codex", "Codex"),
+          ("ollama", tr("Local (Ollama)", "Lokalne (Ollama)"))]
 
 HISTORY_MAX = 200
+MIN_OPACITY = 40  # percent; below this white text is hard to read on a bright window
 PLACES = [(tr("Top left", "Góra, po lewej"), 0.0, "top"), (tr("Top centre", "Góra, na środku"), 0.5, "top"), (tr("Top right", "Góra, po prawej"), 1.0, "top"),
           (tr("Bottom left", "Dół, po lewej"), 0.0, "bottom"), (tr("Bottom centre", "Dół, na środku"), 0.5, "bottom"), (tr("Bottom right", "Dół, po prawej"), 1.0, "bottom")]
 LISTENING = tr("🎙 Listening…  (Ctrl ends, Esc cancels)", "🎙 Słucham…  (Ctrl kończy, Esc anuluje)")
@@ -46,8 +50,21 @@ QSlider::groove:horizontal { height: 4px; background: #3a3a3c; border-radius: 2p
 QSlider::sub-page:horizontal { background: #ff8a3d; border-radius: 2px; }
 QSlider::handle:horizontal { width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; background: #eaeaea; }
 QTextBrowser { background: #1f1f21; color: #e6e6e6; border: 1px solid #333336; border-radius: 10px; font-size: 13px; }
-QComboBox { background: #2c2c2e; color: #ddd; border: 1px solid #3a3a3c; border-radius: 9px; padding: 3px 8px; font-size: 12px; }
-QComboBox QAbstractItemView { background: #2c2c2e; color: #eee; selection-background-color: #ff8a3d; }
+QPushButton#model { padding: 3px 9px; font-size: 12px; border-radius: 9px; }
+QPushButton#model:disabled { color: #8e8e93; }
+QPushButton#model::menu-indicator { image: none; width: 0; }
+QMenu { background: #2c2c2e; color: #eee; border: 1px solid #48484a; padding: 4px; font-size: 13px; }
+QMenu::item { padding: 5px 14px 5px 26px; border-radius: 6px; }
+QMenu::item:selected { background: #ff8a3d; color: #1a1a1a; }
+QMenu::indicator { width: 12px; height: 12px; left: 7px; }
+QMenu::separator { height: 1px; background: #48484a; margin: 4px 6px; }
+"""
+
+# added when the background lets much of the window behind through: grey text would be lost there
+CLEAR = """
+QLabel#usage, QLabel#grip, QLabel#msg, QLabel#msg[kind="info"], QPushButton#x, QPushButton#small { color: #ffffff; }
+QLabel#status { color: #ffd9bd; }
+QLineEdit { color: #ffffff; placeholder-text-color: #f0f0f0; }
 """
 
 
@@ -75,6 +92,96 @@ class _Input(QLineEdit):
         super().keyPressEvent(e)
 
 
+class ModelButton(QPushButton):
+    """The chosen model, only as wide as its name, with a menu of all models."""
+    chosen = pyqtSignal(str)
+    WIDTH = 120       # a longer name is cut in the bar
+    MENU_WIDTH = 260  # and in the menu
+
+    def __init__(self, current: str, models):
+        super().__init__()
+        self.setObjectName("model")
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._menu = QMenu(self)
+        self._menu.setToolTipsVisible(True)
+        self.setMenu(self._menu)
+        self.current = current
+        self.fill(models)
+
+    def _cut(self, text: str, width: int) -> str:
+        return self.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, width)
+
+    def fill(self, models) -> None:
+        self._models = list(models)
+        if not any(g.startswith("claude") for _, _, g in self._models):
+            self._models = MODELS + self._models
+        if all(k != self.current for k, _, _ in self._models):  # chosen earlier, but its provider has not answered (yet)
+            kind = limits.provider(self.current)
+            self._models.append((self.current, self.current.split(":", 1)[-1].split("/")[-1], kind))
+        self._menu.clear()
+        self._group = QActionGroup(self)
+        for group, title in GROUPS:
+            rows = [m for m in self._models if m[2] == group]
+            if not rows:
+                continue
+            menu = self._menu.addMenu(title) if title else self._menu
+            menu.setToolTipsVisible(True)
+            for key, label, _ in rows:
+                a = menu.addAction(self._cut(label, self.MENU_WIDTH).replace("&", "&&"))
+                a.setToolTip(label)
+                a.setCheckable(True)
+                a.setChecked(key == self.current)
+                self._group.addAction(a)
+                a.triggered.connect(lambda _, k=key: self._choose(k))
+            if not title:
+                self._menu.addSeparator()
+        self._show()
+
+    def _choose(self, key: str) -> None:
+        if key != self.current:
+            self.current = key
+            self._show()
+            self.chosen.emit(key)
+
+    def _show(self) -> None:
+        label = next(l for k, l, _ in self._models if k == self.current)
+        self.setText(self._cut(label, self.WIDTH).replace("&", "&&") + " ▾")
+        who = {"claude": "Claude (Anthropic)", "codex": "Codex (OpenAI)", "ollama": tr("Ollama, on this computer", "Ollama, na tym komputerze")}
+        self.setToolTip(f"{label}\n{who[limits.provider(self.current)]}")
+
+
+class LimitRing(QWidget):
+    """Two rings: how much of the 5 hour limit (outer) and of the weekly one (inner) is used."""
+    clicked = pyqtSignal()
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(22, 22)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.found: dict = {}
+
+    @staticmethod
+    def color(percent: int) -> str:
+        return "#ff453a" if percent >= 90 else "#ffd60a" if percent >= 75 else "#ff8a3d"
+
+    def paintEvent(self, _) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        for slot, inset in (("five", 1.5), ("week", 6.0)):
+            e = self.found.get(slot)
+            if not e:
+                continue
+            r = QRectF(self.rect()).adjusted(inset, inset, -inset, -inset)
+            p.setPen(QPen(QColor("#48484a"), 2.6))
+            p.drawEllipse(r)
+            if e["percent"]:
+                p.setPen(QPen(QColor(self.color(e["percent"])), 2.6, cap=Qt.PenCapStyle.RoundCap))
+                p.drawArc(r, 90 * 16, -round(max(3, e["percent"]) * 3.6 * 16))
+
+    def mouseReleaseEvent(self, e) -> None:
+        self.clicked.emit()
+
+
 class Bar(QWidget):
     submitted = pyqtSignal(str)
     stop_clicked = pyqtSignal()
@@ -94,16 +201,18 @@ class Bar(QWidget):
     copy_requested = pyqtSignal(str)
     resume_clicked = pyqtSignal(bool)  # True: go on with the unfinished task, False: forget it
     check_changed = pyqtSignal(int)  # seconds
+    limits_clicked = pyqtSignal()
 
-    def __init__(self, model: str, models=(), check_s: int = 2):
+    def __init__(self, model: str, models=(), check_s: int = 2, opacity: int = 95):
         # A normal window, not Qt.Tool: KWin skips utility windows when it hands focus back
         # (e.g. after wl-copy), and Handy's paste would land in the previous app.
         super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.setObjectName("bar")
         self.setWindowTitle("elo_combo")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setStyleSheet(STYLE)
         self.setFixedWidth(700)
+        self._alpha = 0
+        self.set_opacity(opacity)
         self._press = None  # where the mouse went down on the grip or the background
         self._dragging = False
         self._busy = False
@@ -137,11 +246,8 @@ class Bar(QWidget):
         self.input.escape.connect(self._on_escape)
         self.input.pasted.connect(self._on_pasted)
         row.addWidget(self.input, 1)
-        self.model = QComboBox()
-        self.model.setMaximumWidth(170)
-        self.model.view().setMinimumWidth(260)
-        self._fill_models(model, models)
-        self.model.currentIndexChanged.connect(lambda _: self.model_changed.emit(self.model.currentData()))
+        self.model = ModelButton(model, models)
+        self.model.chosen.connect(self.model_changed.emit)
         row.addWidget(self.model)
         self.web_btn = QPushButton(tr("Background", "W tle"))
         self.web_btn.setObjectName("web")
@@ -232,6 +338,13 @@ class Bar(QWidget):
         self.ready_btn.clicked.connect(lambda: self.ready_clicked.emit())
         self.ready_btn.hide()
         pace.addWidget(self.ready_btn)
+        self.ring = LimitRing()
+        self.ring_label = QLabel("")
+        self.ring_label.setObjectName("usage")
+        for w in (self.ring, self.ring_label):
+            w.hide()
+            pace.addWidget(w)
+        self.ring.clicked.connect(self.limits_clicked.emit)
         root.addLayout(pace)
         self.set_check(check_s)
         self.check.valueChanged.connect(self._on_check)
@@ -331,24 +444,35 @@ class Bar(QWidget):
         path = QPainterPath()
         r = self.rect().adjusted(1, 1, -1, -1)
         path.addRoundedRect(r.toRectF(), 22, 22)
-        p.fillPath(path, QColor(22, 22, 24, 242))
+        p.fillPath(path, QColor(22, 22, 24, self._alpha))
         p.setPen(QColor(255, 255, 255, 28))
         p.drawPath(path)
 
-    def _fill_models(self, current: str, extra) -> None:
-        self.model.blockSignals(True)
-        self.model.clear()
-        for key, label in [*MODELS, *extra]:
-            self.model.addItem(label, key)
-        if self.model.findData(current) < 0:  # chosen earlier, but its provider has not answered (yet)
-            self.model.addItem(current.split(":", 1)[-1].split("/")[-1], current)
-        self.model.setCurrentIndex(self.model.findData(current))
-        self.model.setToolTip(tr("claude: Anthropic · Codex: OpenAI (ChatGPT account) · Local: Ollama on this computer",
-                                 "claude: Anthropic · Codex: OpenAI (konto ChatGPT) · Lokalny: Ollama na tym komputerze"))
-        self.model.blockSignals(False)
+    def set_models(self, models) -> None:
+        self.model.fill(models)
 
-    def set_models(self, extra) -> None:
-        self._fill_models(self.model.currentData(), extra)
+    def set_opacity(self, percent: int) -> None:
+        """Only the background: the text and the buttons stay readable."""
+        percent = max(MIN_OPACITY, min(100, int(percent)))
+        self._alpha = round(percent * 2.55)
+        style = STYLE + (CLEAR if percent < 80 else "")
+        if style != self.styleSheet():
+            self.setStyleSheet(style)
+        self.update()
+
+    def set_limits(self, found: dict | None, key: str = "") -> None:
+        """What limits.read found; None: nothing known."""
+        shown = bool(found and (found["five"] or found["week"]))
+        self.ring.found = found if shown else {}
+        for w in (self.ring, self.ring_label):
+            w.setVisible(shown)
+        if shown:
+            names = (("five", tr("5 h", "5 godz.")), ("week", tr("week", "tydzień")))
+            self.ring_label.setText(" · ".join(
+                f'{name} <span style="color:#ffffff; font-weight:{700 if found[s]["percent"] >= 75 else 400}">{found[s]["percent"]}%</span>' for s, name in names if found[s]))
+            for w in (self.ring, self.ring_label):
+                w.setToolTip(limits.details(found, key))
+        self.ring.update()
 
     def set_check(self, seconds: int) -> None:
         """Move the slider to the nearest step."""

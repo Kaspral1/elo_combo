@@ -146,9 +146,9 @@ function screenAt(x,y){ for (var i=0;i<workspace.screens.length;i++){ var s=work
 
 def state():
     """Active window, pointer position, screens and the list of normal windows."""
-    return run_script(_WIN_JS + """
+    return run_script(_WIN_JS + BAR_JS + """
 var ws = workspace.windowList(); var list=[];
-for (var i=0;i<ws.length;i++){ var w=ws[i]; if(w.normalWindow && !w.skipTaskbar) list.push(info(w)); }
+for (var i=0;i<ws.length;i++){ var w=ws[i]; if(w.normalWindow && !w.skipTaskbar && !isBar(w)) list.push(info(w)); }
 var scr=[]; for (var i=0;i<workspace.screens.length;i++){ var s=workspace.screens[i]; scr.push({name:String(s.name), geo:g(s.geometry)}); }
 reply({active: info(workspace.activeWindow), cursor:{x:Math.round(workspace.cursorPos.x), y:Math.round(workspace.cursorPos.y)},
        screens: scr, windows: list});
@@ -189,19 +189,22 @@ reply(best ? String(best.internalId) : "");
 TOP = {"x": 0.5, "edge": "top", "gap": 12}  # the place of the bar until the user moves it
 
 
-def place_bar(pos: dict | None = None, stay: bool = False) -> None:
+def place_bar(pos: dict | None = None, stay: bool = False, on_top: bool = True) -> None:
     """Move our own bar to its place on the screen with the pointer, or on its own screen (stay).
-    pos: x is a share of the free width, gap the distance from the top or bottom edge."""
+    pos: x is a share of the free width, gap the distance from the top or bottom edge.
+    on_top: above all windows and on every desktop; otherwise an ordinary window with a place on the taskbar."""
     p = {**TOP, **(pos or {})}
     run_script(_WIN_JS + _SCREEN_JS + BAR_JS + """
 var ws=workspace.windowList(), cp=workspace.cursorPos, p=%s;
 for (var i=0;i<ws.length;i++){ var w=ws[i]; if(isBar(w)){
   var f=w.frameGeometry, s=%s ? screenAt(f.x+f.width/2, f.y+f.height/2) : screenAt(cp.x, cp.y);
-  w.keepAbove=true; w.onAllDesktops=true; w.skipTaskbar=true; w.skipSwitcher=true; w.skipPager=true;
+  var top=%s;
+  if(w.keepAbove!=top){ w.keepAbove=top; w.onAllDesktops=top; }
+  w.skipTaskbar=top; w.skipSwitcher=top; w.skipPager=top;
   var free=Math.max(0, s.height-f.height), y=Math.min(free, Math.max(0, p.gap));
   w.frameGeometry={x:Math.round(s.x+(s.width-f.width)*p.x), y:Math.round(s.y+(p.edge=="bottom" ? free-y : y)), width:f.width, height:f.height}; } }
 reply(true);
-""" % (json.dumps(p), "true" if stay else "false"))
+""" % (json.dumps(p), "true" if stay else "false", "true" if on_top else "false"))
 
 
 def where_is_bar():
@@ -217,12 +220,24 @@ reply(r);
 """)
 
 
+def call_bar(raise_it: bool) -> None:
+    """For a bar that is an ordinary window and may be covered: bring it forward without the keyboard focus, or only
+    mark it on the taskbar."""
+    run_script(BAR_JS + """
+var ws=workspace.windowList();
+for (var i=0;i<ws.length;i++){ var w=ws[i]; if(isBar(w) && workspace.activeWindow!=w){
+  if(%s){ if(w.minimized) w.minimized=false; workspace.raiseWindow(w); }
+  w.demandsAttention=true; } }
+reply(true);
+""" % ("true" if raise_it else "false"))
+
+
 def activate_bar(timeout: float = 3.0) -> bool:
     """Give keyboard focus to our bar. KWin scripts bypass focus-stealing prevention,
     which otherwise keeps our bar unfocused when it is opened from a raw evdev key listener."""
     r = run_script(BAR_JS + """
 var ws=workspace.windowList(); var ok=false;
-for (var i=0;i<ws.length;i++){ if(isBar(ws[i])){ workspace.activeWindow=ws[i]; ok=true; } }
+for (var i=0;i<ws.length;i++){ if(isBar(ws[i])){ if(ws[i].minimized) ws[i].minimized=false; workspace.activeWindow=ws[i]; ok=true; } }
 reply(ok);
 """, timeout)
     return bool(r)
